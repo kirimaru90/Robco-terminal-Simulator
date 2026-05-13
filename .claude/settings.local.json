@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"c:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\" -Recurse)",
+      "Bash(Select-Object -First 100)",
+      "Bash(Format-Table Name, FullName, PSIsContainer)",
+      "Bash(openspec new *)",
+      "Bash(openspec status *)",
+      "Bash(openspec instructions *)",
+      "Bash(openspec list *)",
+      "PowerShell(Move-Item \"openspec/changes/file-error-back-navigation\" \"openspec/changes/archive/2026-05-14-file-error-back-navigation\")"
+    ]
+  }
+}

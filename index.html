@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Terminale RobCo</title>
+    <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+    <style>
+        :root {
+            --terminal-green: #33ff00;
+            --terminal-bg: #0a0a0a;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            background-color: var(--terminal-bg);
+            color: var(--terminal-green);
+            font-family: 'Courier New', Courier, monospace;
+            height: 100%; overflow: hidden;
+            text-shadow: 0 0 5px var(--terminal-green);
+        }
+
+        .crt::before {
+            content: " "; display: block; position: absolute;
+            top: 0; left: 0; bottom: 0; right: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2; background-size: 100% 4px, 6px 100%; pointer-events: none;
+        }
+
+        #boot-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--terminal-bg); z-index: 10;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center;
+        }
+
+        #terminal-container {
+            padding: 2rem; max-width: 800px; margin: 0 auto; position: relative; z-index: 1; display: none;
+        }
+
+        #screen-content { min-height: 200px; }
+        #choices-container { margin-top: 2rem; display: none; }
+
+        .choice-btn {
+            display: block; color: var(--terminal-green); background: transparent;
+            border: none; font-family: inherit; font-size: 1.1rem;
+            text-align: left; cursor: pointer; margin-bottom: 0.5rem; text-shadow: inherit; transition: all 0.2s;
+        }
+
+        .choice-btn::before { content: "> "; }
+        .choice-btn:hover { background-color: var(--terminal-green); color: var(--terminal-bg); text-shadow: none; }
+
+        h1, h2, h3 { text-transform: uppercase; margin-bottom: 1rem; }
+        p { line-height: 1.5; }
+        .cursor { animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+    </style>
+</head>
+<body class="crt">
+
+    <div id="boot-screen">
+        <h2>ROBCO INDUSTRIES - LINK AL DATABASE</h2>
+        <p>CONNESSIONE IN CORSO...</p>
+        <span class="cursor">_</span>
+    </div>
+
+    <audio id="type-sound" src="click.mp3" preload="auto"></audio>
+
+    <div id="terminal-container">
+        <div id="screen-content"></div><span class="cursor">_</span>
+        <div id="choices-container"></div>
+    </div>
+
+    <script>
+        const contentDiv = document.getElementById('screen-content');
+        const choicesDiv = document.getElementById('choices-container');
+        const terminalContainer = document.getElementById('terminal-container');
+        const bootScreen = document.getElementById('boot-screen');
+        const typeSound = document.getElementById('type-sound');
+        
+        let terminalData = {};
+        let navigationHistory = [];
+        const typingSpeed = 25; 
+
+        // All'avvio, prova a scaricare il file manifest.json dalla cartella "dati"
+        async function initBoot() {
+            try {
+                const response = await fetch('dati/manifest.json');
+                if (!response.ok) throw new Error("Manifest non trovato");
+                const tapes = await response.json();
+
+                // Ricostruisce la schermata iniziale con i file trovati
+                bootScreen.innerHTML = '<h2>ROBCO INDUSTRIES - UNIFIED OPERATING SYSTEM</h2><p>SELEZIONARE ARCHIVIO DA CARICARE:</p>';
+
+                tapes.forEach(tape => {
+                    const btn = document.createElement('button');
+                    btn.className = 'choice-btn';
+                    btn.textContent = `[ ACCEDI: ${tape.nome} ]`;
+                    btn.onclick = () => loadServerFile(tape.file);
+                    bootScreen.appendChild(btn);
+                });
+
+            } catch (error) {
+                bootScreen.innerHTML = `<h2 style="color:red">ERRORE DI RETE</h2><p>Impossibile comunicare con la cartella 'dati'.<br>${error.message}</p>`;
+                const backBtn = document.createElement('button');
+                backBtn.className = 'choice-btn';
+                backBtn.textContent = '[ Torna al menu ]';
+                backBtn.onclick = initBoot;
+                bootScreen.appendChild(backBtn);
+            }
+        }
+
+        window.onload = initBoot;
+
+        // Carica il file JSON specifico selezionato dall'utente
+        async function loadServerFile(filename) {
+            // Sblocca l'audio nel browser grazie al click dell'utente
+            typeSound.play().catch(e => {});
+            typeSound.pause();
+            typeSound.currentTime = 0;
+
+            // Feedback visivo
+            bootScreen.innerHTML = '<p>ESTRAZIONE DATI IN CORSO...</p><span class="cursor">_</span>';
+
+            try {
+                const res = await fetch('dati/' + filename);
+                if (!res.ok) throw new Error("File corrotto o mancante");
+                terminalData = await res.json();
+                
+                if (!terminalData['start']) throw new Error("Nodo 'start' mancante");
+
+                // Finto tempo di caricamento (1.5 secondi) per immersione
+                setTimeout(() => {
+                    startSystem();
+                }, 1500);
+
+            } catch (error) {
+                bootScreen.innerHTML = `<h2 style="color:red">ERRORE LETTURA</h2><p>${error.message}</p>`;
+                const backBtn = document.createElement('button');
+                backBtn.className = 'choice-btn';
+                backBtn.textContent = '[ Torna al menu ]';
+                backBtn.onclick = initBoot;
+                bootScreen.appendChild(backBtn);
+            }
+        }
+
+        function startSystem() {
+            bootScreen.style.display = 'none';
+            terminalContainer.style.display = 'block';
+            loadNode('start');
+        }
+
+        function loadNode(nodeId, isBack = false) {
+            const node = terminalData[nodeId];
+            if (!node) return;
+
+            if (!isBack) navigationHistory.push(nodeId);
+
+            choicesDiv.style.display = 'none';
+            choicesDiv.innerHTML = '';
+            
+            const htmlContent = marked.parse(node.text);
+            
+            typeWriterHTML(htmlContent, contentDiv, () => {
+                showChoices(node.choices);
+            });
+        }
+
+        function typeWriterHTML(html, element, callback) {
+            element.innerHTML = '';
+            let i = 0;
+            let isTag = false;
+            let currentText = '';
+
+            function type() {
+                if (i < html.length) {
+                    let char = html.charAt(i);
+                    currentText += char;
+                    
+                    if (char === '<') isTag = true;
+                    if (char === '>') isTag = false;
+
+                    element.innerHTML = currentText;
+                    
+                    if (!isTag && char.trim() !== '') {
+                        typeSound.currentTime = 0; 
+                        typeSound.play().catch(e => {});
+                    }
+
+                    i++;
+                    setTimeout(type, isTag ? 0 : typingSpeed);
+                } else {
+                    if (callback) callback();
+                }
+            }
+            type();
+        }
+
+        function showChoices(choices) {
+            choicesDiv.innerHTML = '';
+            if (choices && choices.length > 0) {
+                choices.forEach(choice => {
+                    const btn = document.createElement('button');
+                    btn.className = 'choice-btn';
+                    btn.textContent = choice.label;
+                    btn.onclick = () => loadNode(choice.target);
+                    choicesDiv.appendChild(btn);
+                });
+            }
+
+            if (navigationHistory.length > 1) {
+                const backBtn = document.createElement('button');
+                backBtn.className = 'choice-btn';
+                backBtn.textContent = "[ Torna al menu precedente ]";
+                backBtn.onclick = goBack;
+                choicesDiv.appendChild(backBtn);
+            }
+
+            choicesDiv.style.display = 'block';
+        }
+
+        function goBack() {
+            if (navigationHistory.length > 1) {
+                navigationHistory.pop();
+                const previousNode = navigationHistory[navigationHistory.length - 1];
+                loadNode(previousNode, true);
+            }
+        }
+    </script>
+</body>
+</html>

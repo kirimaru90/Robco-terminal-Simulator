@@ -1,0 +1,19 @@
+schema: spec-driven
+
+context: |
+  Tech stack: Vanilla HTML5, CSS3, JavaScript (no build step), marked.js (CDN), Docker + nginx
+  Language: Italian (UI, docs, and example content)
+  Domain: Static browser-based Fallout terminal simulator with branching narrative content
+  Content model: JSON node/choice graph (olonastri) loaded at runtime; manifest-driven
+  No backend, no framework, no transpilation — pure static files
+  See openspec/project.md for vision and openspec/specs.md for full technical specifications
+
+rules:
+  proposal:
+    - Proposals must not require changes to index.html unless the feature cannot be achieved via content/data alone
+    - Always include impact on the content-creator workflow (JSON authoring experience)
+    - Reference Fallout lore-accurate naming where appropriate
+  tasks:
+    - Each task must be independently verifiable by opening index.html in a browser
+    - Data/schema changes must include an example JSON snippet
+    - Keep tasks scoped to one logical change (engine, manifest, or content layer)
