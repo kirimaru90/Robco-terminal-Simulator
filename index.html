@@ -246,6 +246,7 @@
         async function loadServerFile(filename) {
             // Feedback visivo
             bootScreen.innerHTML = '<p>ESTRAZIONE DATI IN CORSO...</p><span class="cursor">_</span>';
+            dataTerminalSound();
 
             try {
                 const res = await fetch('dati/' + filename);
@@ -279,8 +280,6 @@
         }
 
         function startSystem(after) {
-            dataTerminalSound();
-            typingSound.start();
             bootScreen.style.display = 'none';
             terminalContainer.style.display = 'block';
             if (after) after();
@@ -366,7 +365,8 @@
             choicesDiv.innerHTML = '';
             const speed = seenNodes.has(nodeId) ? typingSpeed * 0.25 : typingSpeed;
             seenNodes.add(nodeId);
-            const htmlContent = marked.parse(node.text);
+            const htmlContent = marked.parse(node.text || '');
+            if (htmlContent.trim()) typingSound.start();
             typeWriterHTML(htmlContent, contentDiv, () => {
                 typingSound.stop();
                 showChoices(node.choices);
@@ -432,7 +432,7 @@
 
         function addBtnSounds(btn) {
             btn.addEventListener('mouseenter', hoverSound);
-            btn.addEventListener('click', () => { clickSound(); typingSound.start(); });
+            btn.addEventListener('click', () => { clickSound(); });
         }
 
         function showChoices(choices) {
