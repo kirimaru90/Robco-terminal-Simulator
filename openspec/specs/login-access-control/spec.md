@@ -34,7 +34,7 @@ The login view SHALL contain:
 - A `<input type="password">` field for entering the password
 - A submit button labelled `[ ACCEDI ]`
 - An error line (hidden initially) labelled `CREDENZIALI NON VALIDE`
-- A back button labelled `[ Torna al menu ]` that calls `initBoot()` and dismisses the login view
+- A back button labelled `[ Torna al menu ]` whose behaviour depends on whether the login block is root-level or node-level (see scenarios below)
 
 #### Scenario: Login view appears on first access to protected node
 - **WHEN** `loadNode` is called for a node that has a `login` field
@@ -54,10 +54,25 @@ The login view SHALL contain:
 - **THEN** the `CREDENZIALI NON VALIDE` error line SHALL become visible
 - **THEN** the login overlay SHALL remain visible; no node content SHALL be rendered
 
-#### Scenario: Back button on login view
-- **WHEN** the user clicks `[ Torna al menu ]` on the login overlay
-- **THEN** `initBoot()` SHALL be called
+#### Scenario: Back button on root-level login view
+- **WHEN** the active login block is `terminalData.login` (root-level gate)
+- **AND** the user clicks `[ Torna al menu ]` on the login overlay
 - **THEN** the login overlay SHALL be hidden
+- **THEN** `initBoot()` SHALL be called, returning the user to the boot/file-selection screen
+
+#### Scenario: Back button on node-level login view — previous node exists
+- **WHEN** the active login block belongs to an individual node (not the root)
+- **AND** `navigationHistory` contains at least one prior node
+- **AND** the user clicks `[ Torna al menu ]` on the login overlay
+- **THEN** the login overlay SHALL be hidden
+- **THEN** the engine SHALL pop the current node from `navigationHistory` and navigate to the previous node using `loadNode(previousNode, true)`
+
+#### Scenario: Back button on node-level login view — no previous node
+- **WHEN** the active login block belongs to an individual node
+- **AND** `navigationHistory` is empty or contains only the current node (no reachable prior node)
+- **AND** the user clicks `[ Torna al menu ]`
+- **THEN** the login overlay SHALL be hidden
+- **THEN** `initBoot()` SHALL be called as a safe fallback
 
 ---
 
@@ -105,3 +120,24 @@ The `typeWriterHTML` function SHALL accept an optional fourth argument `speed` (
 #### Scenario: Custom speed used when argument provided
 - **WHEN** `typeWriterHTML` is called with a `speed` argument (e.g., 12)
 - **THEN** visible characters SHALL be delayed by that value instead of `typingSpeed`
+
+---
+
+### Requirement: Enter key submits login form
+When the login intercept view is visible and focus is in the `#login-password` field, pressing the Enter key SHALL trigger the same credential-validation logic as clicking `[ ACCEDI ]`.
+
+#### Scenario: Enter key with correct credentials
+- **WHEN** the login screen is displayed
+- **AND** the user has selected a username and typed the correct password in `#login-password`
+- **AND** the user presses Enter
+- **THEN** the engine SHALL validate the credentials and, if correct, dismiss the login overlay and proceed as if `[ ACCEDI ]` was clicked
+
+#### Scenario: Enter key with incorrect credentials
+- **WHEN** the login screen is displayed
+- **AND** the user presses Enter with a password that does not match the selected username
+- **THEN** the `CREDENZIALI NON VALIDE` error line SHALL become visible
+- **THEN** the login overlay SHALL remain visible, identical to the button-click path
+
+#### Scenario: Enter key listener re-registered on each showLoginView call
+- **WHEN** `showLoginView` is called multiple times in a session (e.g., navigating to different protected nodes)
+- **THEN** exactly one Enter key listener SHALL be active at a time (no duplicate firings)

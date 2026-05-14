@@ -98,8 +98,6 @@
         <span class="cursor">_</span>
     </div>
 
-    <audio id="type-sound" src="click.mp3" preload="auto"></audio>
-
     <div id="login-screen">
         <h2>ACCESSO RISERVATO</h2>
         <p id="login-error">CREDENZIALI NON VALIDE</p>
@@ -119,11 +117,38 @@
         const choicesDiv = document.getElementById('choices-container');
         const terminalContainer = document.getElementById('terminal-container');
         const bootScreen = document.getElementById('boot-screen');
-        const typeSound = document.getElementById('type-sound');
-        
+
+        function createSound(path) {
+            let audio;
+            try { audio = new Audio(path); } catch (_) {}
+            return function play() {
+                if (!audio) return;
+                try {
+                    audio.currentTime = 0;
+                    audio.play().catch(() => {});
+                } catch (_) {}
+            };
+        }
+
+        function createLoopSound(path) {
+            let audio;
+            try { audio = new Audio(path); audio.loop = true; } catch (_) {}
+            return {
+                start() { if (!audio) return; try { audio.currentTime = 0; audio.play().catch(() => {}); } catch (_) {} },
+                stop()  { if (!audio) return; try { audio.pause(); audio.currentTime = 0; } catch (_) {} }
+            };
+        }
+
+        const initSound         = createSound('suoni/init.mp3');
+        const dataTerminalSound = createSound('suoni/data_terminal.mp3');
+        const typingSound       = createLoopSound('suoni/typing.mp3');
+        const hoverSound        = createSound('suoni/hover.mp3');
+        const clickSound        = createSound('suoni/click.mp3');
+
         let terminalData = {};
         let navigationHistory = [];
         let loggedInUsers = new Map();
+        let seenNodes = new Set();
         const typingSpeed = 15;
 
         const loginScreen = document.getElementById('login-screen');
@@ -131,9 +156,14 @@
         const loginPasswordEl = document.getElementById('login-password');
         const loginErrorEl = document.getElementById('login-error');
 
+        loginPasswordEl.addEventListener('keydown', e => {
+            if (e.key === 'Enter') document.getElementById('login-submit').click();
+        });
+
         // All'avvio, prova a scaricare il file manifest.json dalla cartella "dati"
         async function initBoot() {
             try {
+                initSound();
                 const response = await fetch('dati/manifest.json');
                 if (!response.ok) throw new Error("Manifest non trovato");
                 const tapes = await response.json();
@@ -187,7 +217,7 @@
                         hiddenError.style.display = 'block';
                         return;
                     }
-                    const match = hiddenTapes.find(t => t.nome.toLowerCase() === value.toLowerCase());
+                    const match = hiddenTapes.find(t => t.id && t.id.toLowerCase() === value.toLowerCase());
                     if (match) {
                         loadServerFile(match.file);
                     } else {
@@ -214,11 +244,6 @@
 
         // Carica il file JSON specifico selezionato dall'utente
         async function loadServerFile(filename) {
-            // Sblocca l'audio nel browser grazie al click dell'utente
-            typeSound.play().catch(e => {});
-            typeSound.pause();
-            typeSound.currentTime = 0;
-
             // Feedback visivo
             bootScreen.innerHTML = '<p>ESTRAZIONE DATI IN CORSO...</p><span class="cursor">_</span>';
 
@@ -236,7 +261,7 @@
                         if (!loggedUser) {
                             showLoginView(terminalData.login, (username) => {
                                 startSystem(() => showAlreadyLoggedIn(username, () => loadNode('start')));
-                            });
+                            }, true);
                             return;
                         }
                     }
@@ -254,6 +279,8 @@
         }
 
         function startSystem(after) {
+            dataTerminalSound();
+            typingSound.start();
             bootScreen.style.display = 'none';
             terminalContainer.style.display = 'block';
             if (after) after();
@@ -272,7 +299,7 @@
             return null;
         }
 
-        function showLoginView(loginBlock, onSuccess) {
+        function showLoginView(loginBlock, onSuccess, isRootLogin) {
             loginUsernameEl.innerHTML = '';
             loginBlock.users.forEach(u => {
                 const opt = document.createElement('option');
@@ -304,11 +331,25 @@
 
             document.getElementById('login-back').onclick = () => {
                 loginScreen.style.display = 'none';
-                terminalContainer.style.display = 'none';
-                bootScreen.style.display = 'flex';
-                navigationHistory = [];
-                initBoot();
+                if (isRootLogin) {
+                    terminalContainer.style.display = 'none';
+                    bootScreen.style.display = 'flex';
+                    navigationHistory = [];
+                    initBoot();
+                } else {
+                    navigationHistory.pop();
+                    const prev = navigationHistory[navigationHistory.length - 1];
+                    if (prev !== undefined) {
+                        loadNode(prev, true);
+                    } else {
+                        navigationHistory = [];
+                        terminalContainer.style.display = 'none';
+                        bootScreen.style.display = 'flex';
+                        initBoot();
+                    }
+                }
             };
+
         }
 
         function showAlreadyLoggedIn(username, onDone) {
@@ -320,13 +361,16 @@
             }, speed);
         }
 
-        function renderNode(node) {
+        function renderNode(nodeId, node) {
             choicesDiv.style.display = 'none';
             choicesDiv.innerHTML = '';
+            const speed = seenNodes.has(nodeId) ? typingSpeed * 0.25 : typingSpeed;
+            seenNodes.add(nodeId);
             const htmlContent = marked.parse(node.text);
             typeWriterHTML(htmlContent, contentDiv, () => {
+                typingSound.stop();
                 showChoices(node.choices);
-            });
+            }, speed);
         }
 
         function loadNode(nodeId, isBack = false) {
@@ -339,20 +383,25 @@
                 if (!loggedUser) {
                     showLoginView(loginBlock, (username) => {
                         if (!isBack) navigationHistory.push(nodeId);
-                        showAlreadyLoggedIn(username, () => renderNode(node));
-                    });
+                        showAlreadyLoggedIn(username, () => renderNode(nodeId, node));
+                    }, false);
                     return;
                 }
                 if (!isBack) navigationHistory.push(nodeId);
-                showAlreadyLoggedIn(loggedUser, () => renderNode(node));
+                showAlreadyLoggedIn(loggedUser, () => renderNode(nodeId, node));
                 return;
             }
 
             if (!isBack) navigationHistory.push(nodeId);
-            renderNode(node);
+            renderNode(nodeId, node);
         }
 
-        function typeWriterHTML(html, element, callback, speed = typingSpeed) {
+        function typeWriterHTML(html, element, callback, speed = typingSpeed, onChar) {
+            if (speed === 0) {
+                element.innerHTML = html;
+                if (callback) callback();
+                return;
+            }
             element.innerHTML = '';
             let i = 0;
             let isTag = false;
@@ -369,8 +418,7 @@
                     element.innerHTML = currentText;
                     
                     if (!isTag && char.trim() !== '') {
-                        typeSound.currentTime = 0; 
-                        typeSound.play().catch(e => {});
+                        if (onChar) onChar();
                     }
 
                     i++;
@@ -382,6 +430,11 @@
             type();
         }
 
+        function addBtnSounds(btn) {
+            btn.addEventListener('mouseenter', hoverSound);
+            btn.addEventListener('click', () => { clickSound(); typingSound.start(); });
+        }
+
         function showChoices(choices) {
             choicesDiv.innerHTML = '';
             if (choices && choices.length > 0) {
@@ -390,6 +443,7 @@
                     btn.className = 'choice-btn';
                     btn.textContent = choice.label;
                     btn.onclick = () => loadNode(choice.target);
+                    addBtnSounds(btn);
                     choicesDiv.appendChild(btn);
                 });
             }
@@ -399,6 +453,7 @@
                 backBtn.className = 'choice-btn';
                 backBtn.textContent = "[ Torna al menu precedente ]";
                 backBtn.onclick = goBack;
+                addBtnSounds(backBtn);
                 choicesDiv.appendChild(backBtn);
             }
 

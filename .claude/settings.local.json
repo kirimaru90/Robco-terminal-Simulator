@@ -14,7 +14,9 @@
       "Bash(New-Item -ItemType Directory -Force \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\archive\")",
       "Bash(Move-Item \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\add-hidden-terminal-access\" \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\archive\\\\2026-05-14-add-hidden-terminal-access\")",
       "PowerShell(New-Item -ItemType Directory -Force \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\archive\")",
-      "PowerShell(Move-Item \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\add-hidden-terminal-access\" \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\archive\\\\2026-05-14-add-hidden-terminal-access\")"
+      "PowerShell(Move-Item \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\add-hidden-terminal-access\" \"C:\\\\Users\\\\persi\\\\Downloads\\\\Fallout-Terminal-Simulator-master\\\\openspec\\\\changes\\\\archive\\\\2026-05-14-add-hidden-terminal-access\")",
+      "Bash(dir openspec\\\\specs)",
+      "Bash(dir openspec *)"
     ]
   }
 }

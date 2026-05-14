@@ -1,30 +1,34 @@
 [
   {
     "file": "storia_1.json",
-    "nome": "Log del Supervisore - Vault 101",
-    "public": true
+    "nome": "Log del Supervisore - Vault 101"
   },
   {
     "file": "data.json",
-    "nome": "Progetto Purity (Riservato)",
-    "public": true
+    "nome": "Progetto Purity (Riservato)"
   },
   {
     "file": "fascicolo_mcgillian.json",
     "nome": "Fascicolo Ranger 7741-RNG - McGillian, M.",
-    "public": true
+    "id": "mcgillian"
   },
   {
     "file": "esempio-login.json",
-    "nome": "Database Vault 101 — Accesso Riservato [DEMO LOGIN]",
-    "public": true
+    "nome": "Database Vault 101 — Accesso Riservato [DEMO LOGIN]"
   },
   {
     "file": "segreto.json",
-    "nome": "Direttiva Omega"
+    "nome": "Direttiva Omega",
+    "id": "Protocollo Omega"
   },
   {
     "file": "super_duper_admin.json",
-    "nome": "Log Amministrativo - Super-Duper Mart"
+    "nome": "Log Amministrativo - Super-Duper Mart",
+    "id": "super-duper-admin"
+  },
+  {
+    "file": "guida_sistema.json",
+    "nome": "MANUALE UTENTE: Unified OS 810.4",
+    "public": true
   }
 ]
