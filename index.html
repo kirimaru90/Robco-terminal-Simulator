@@ -53,7 +53,12 @@
         }
 
         .choice-btn::before { content: "> "; }
-        .choice-btn:hover { background-color: var(--terminal-green); color: var(--terminal-bg); text-shadow: none; }
+        .choice-btn:hover, .choice-btn:focus { background-color: var(--terminal-green); color: var(--terminal-bg); text-shadow: none; outline: none; }
+
+        .choice-btn-system { opacity: 0.5; text-shadow: none; font-size: 0.9rem; }
+        .choice-btn-system:hover, .choice-btn-system:focus { opacity: 1; }
+
+        .system-separator { opacity: 0.3; margin: 0.5rem 0 0.25rem 0; line-height: 1; }
 
         h1, h2, h3 { text-transform: uppercase; margin-bottom: 1rem; }
         p { line-height: 1.5; }
@@ -144,12 +149,23 @@
         const typingSound       = createLoopSound('suoni/typing.mp3');
         const hoverSound        = createSound('suoni/hover.mp3');
         const clickSound        = createSound('suoni/click.mp3');
+        const selectionSound    = createSound('suoni/selection.mp3');
 
         let terminalData = {};
         let navigationHistory = [];
         let loggedInUsers = new Map();
         let seenNodes = new Set();
         const typingSpeed = 15;
+        let currentKeyHandler = null;
+        let typingSkip = null;
+
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Enter' && typingSkip) {
+                e.preventDefault();
+                typingSound.stop();
+                typingSkip();
+            }
+        });
 
         const loginScreen = document.getElementById('login-screen');
         const loginUsernameEl = document.getElementById('login-username');
@@ -211,6 +227,7 @@
                 const hiddenSubmit = document.getElementById('hidden-submit');
 
                 function lookupHidden() {
+                    clickSound();
                     const value = hiddenInput.value.trim();
                     hiddenError.style.display = 'none';
                     if (!value) {
@@ -230,6 +247,12 @@
                     if (e.key === 'Enter') lookupHidden();
                 });
 
+                if (currentKeyHandler) document.removeEventListener('keydown', currentKeyHandler);
+                const bootFocusables = Array.from(bootScreen.querySelectorAll('button, input'));
+                currentKeyHandler = makeNavHandler(bootFocusables);
+                document.addEventListener('keydown', currentKeyHandler);
+                if (bootFocusables.length > 0) bootFocusables[0].focus();
+
             } catch (error) {
                 bootScreen.innerHTML = `<h2 style="color:red">ERRORE DI RETE</h2><p>Impossibile comunicare con la cartella 'dati'.<br>${error.message}</p>`;
                 const backBtn = document.createElement('button');
@@ -237,6 +260,10 @@
                 backBtn.textContent = '[ Torna al menu ]';
                 backBtn.onclick = initBoot;
                 bootScreen.appendChild(backBtn);
+                if (currentKeyHandler) document.removeEventListener('keydown', currentKeyHandler);
+                currentKeyHandler = makeNavHandler([backBtn]);
+                document.addEventListener('keydown', currentKeyHandler);
+                backBtn.focus();
             }
         }
 
@@ -276,6 +303,10 @@
                 backBtn.textContent = '[ Torna al menu ]';
                 backBtn.onclick = initBoot;
                 bootScreen.appendChild(backBtn);
+                if (currentKeyHandler) document.removeEventListener('keydown', currentKeyHandler);
+                currentKeyHandler = makeNavHandler([backBtn]);
+                document.addEventListener('keydown', currentKeyHandler);
+                backBtn.focus();
             }
         }
 
@@ -318,6 +349,7 @@
             backBtn.parentNode.replaceChild(newBack, backBtn);
 
             document.getElementById('login-submit').onclick = () => {
+                clickSound();
                 const selectedUser = loginBlock.users.find(u => u.username === loginUsernameEl.value);
                 if (selectedUser && selectedUser.password === loginPasswordEl.value) {
                     loggedInUsers.set(selectedUser.username, true);
@@ -348,6 +380,17 @@
                     }
                 }
             };
+
+            if (currentKeyHandler) document.removeEventListener('keydown', currentKeyHandler);
+            const loginFocusables = [
+                loginUsernameEl,
+                loginPasswordEl,
+                document.getElementById('login-submit'),
+                document.getElementById('login-back')
+            ];
+            currentKeyHandler = makeNavHandler(loginFocusables);
+            document.addEventListener('keydown', currentKeyHandler);
+            loginUsernameEl.focus();
 
         }
 
@@ -397,6 +440,7 @@
         }
 
         function typeWriterHTML(html, element, callback, speed = typingSpeed, onChar) {
+            typingSkip = null;
             if (speed === 0) {
                 element.innerHTML = html;
                 if (callback) callback();
@@ -406,17 +450,28 @@
             let i = 0;
             let isTag = false;
             let currentText = '';
+            let done = false;
+
+            typingSkip = function() {
+                if (!done) {
+                    done = true;
+                    typingSkip = null;
+                    element.innerHTML = html;
+                    if (callback) callback();
+                }
+            };
 
             function type() {
+                if (done) return;
                 if (i < html.length) {
                     let char = html.charAt(i);
                     currentText += char;
-                    
+
                     if (char === '<') isTag = true;
                     if (char === '>') isTag = false;
 
                     element.innerHTML = currentText;
-                    
+
                     if (!isTag && char.trim() !== '') {
                         if (onChar) onChar();
                     }
@@ -424,6 +479,8 @@
                     i++;
                     setTimeout(type, isTag ? 0 : speed);
                 } else {
+                    done = true;
+                    typingSkip = null;
                     if (callback) callback();
                 }
             }
@@ -431,8 +488,34 @@
         }
 
         function addBtnSounds(btn) {
-            btn.addEventListener('mouseenter', hoverSound);
+            btn.addEventListener('mouseenter', selectionSound);
             btn.addEventListener('click', () => { clickSound(); });
+        }
+
+        function makeNavHandler(focusables) {
+            return function(e) {
+                const el = document.activeElement;
+                const idx = focusables.indexOf(el);
+                if (idx === -1) return;
+                const isSelect = el.tagName === 'SELECT';
+                const isButton = el.tagName === 'BUTTON';
+
+                if (e.key === 'ArrowDown' && !isSelect) {
+                    e.preventDefault();
+                    focusables[(idx + 1) % focusables.length].focus();
+                    selectionSound();
+                } else if (e.key === 'ArrowUp' && !isSelect) {
+                    e.preventDefault();
+                    focusables[(idx - 1 + focusables.length) % focusables.length].focus();
+                    selectionSound();
+                } else if (e.key === 'Enter' && isButton) {
+                    e.preventDefault();
+                    el.click();
+                } else if (e.key === 'Enter' && isSelect) {
+                    e.preventDefault();
+                    focusables[(idx + 1) % focusables.length].focus();
+                }
+            };
         }
 
         function showChoices(choices) {
@@ -457,7 +540,48 @@
                 choicesDiv.appendChild(backBtn);
             }
 
+            if (navigationHistory.length === 1) {
+                const sep = document.createElement('p');
+                sep.className = 'system-separator';
+                sep.textContent = '---';
+                choicesDiv.appendChild(sep);
+
+                const exitBtn = document.createElement('button');
+                exitBtn.className = 'choice-btn choice-btn-system';
+                exitBtn.textContent = '[ disconnetti terminale ]';
+                exitBtn.onclick = disconnectTerminal;
+                addBtnSounds(exitBtn);
+                choicesDiv.appendChild(exitBtn);
+            }
+
             choicesDiv.style.display = 'block';
+
+            if (currentKeyHandler) document.removeEventListener('keydown', currentKeyHandler);
+            const buttons = Array.from(choicesDiv.querySelectorAll('button'));
+
+            currentKeyHandler = function(e) {
+                const idx = buttons.indexOf(document.activeElement);
+                if (e.key === 'ArrowDown') {
+                    e.preventDefault();
+                    buttons[(idx + 1) % buttons.length].focus();
+                    selectionSound();
+                } else if (e.key === 'ArrowUp') {
+                    e.preventDefault();
+                    buttons[(idx - 1 + buttons.length) % buttons.length].focus();
+                    selectionSound();
+                } else if (e.key === 'Enter') {
+                    e.preventDefault();
+                    if (idx !== -1) document.activeElement.click();
+                } else if (e.key === 'Escape') {
+                    e.preventDefault();
+                    clickSound();
+                    if (navigationHistory.length > 1) goBack();
+                    else disconnectTerminal();
+                }
+            };
+
+            document.addEventListener('keydown', currentKeyHandler);
+            if (buttons.length > 0) buttons[0].focus();
         }
 
         function goBack() {
@@ -466,6 +590,19 @@
                 const previousNode = navigationHistory[navigationHistory.length - 1];
                 loadNode(previousNode, true);
             }
+        }
+
+        function disconnectTerminal() {
+            terminalData = {};
+            navigationHistory = [];
+            seenNodes = new Set();
+            if (currentKeyHandler) {
+                document.removeEventListener('keydown', currentKeyHandler);
+                currentKeyHandler = null;
+            }
+            terminalContainer.style.display = 'none';
+            bootScreen.style.display = 'flex';
+            initBoot();
         }
     </script>
 </body>
