@@ -1,7 +1,30 @@
 [
-  { "file": "storia_1.json", "nome": "Log del Supervisore - Vault 101", "public": true },
-  { "file": "data.json", "nome": "Progetto Purity (Riservato)", "public": true },
-  { "file": "fascicolo_mcgillian.json", "nome": "Fascicolo Ranger 7741-RNG - McGillian, M.", "public": true },
-  { "file": "esempio-login.json", "nome": "Database Vault 101 — Accesso Riservato [DEMO LOGIN]", "public": true },
-  { "file": "segreto.json", "nome": "Direttiva Omega" }
+  {
+    "file": "storia_1.json",
+    "nome": "Log del Supervisore - Vault 101",
+    "public": true
+  },
+  {
+    "file": "data.json",
+    "nome": "Progetto Purity (Riservato)",
+    "public": true
+  },
+  {
+    "file": "fascicolo_mcgillian.json",
+    "nome": "Fascicolo Ranger 7741-RNG - McGillian, M.",
+    "public": true
+  },
+  {
+    "file": "esempio-login.json",
+    "nome": "Database Vault 101 — Accesso Riservato [DEMO LOGIN]",
+    "public": true
+  },
+  {
+    "file": "segreto.json",
+    "nome": "Direttiva Omega"
+  },
+  {
+    "file": "super_duper_admin.json",
+    "nome": "Log Amministrativo - Super-Duper Mart"
+  }
 ]
