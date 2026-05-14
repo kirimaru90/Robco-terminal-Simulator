@@ -16,14 +16,13 @@
             background-color: var(--terminal-bg);
             color: var(--terminal-green);
             font-family: 'Courier New', Courier, monospace;
-            height: 100%; overflow: hidden;
+            min-height: 100%;
             text-shadow: 0 0 5px var(--terminal-green);
         }
 
         .crt::before {
-            content: " "; display: block; position: absolute;
-            top: 0; left: 0; bottom: 0; right: 0;
-            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%), 
+            content: " "; display: block; position: fixed; inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
                         linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
             z-index: 2; background-size: 100% 4px, 6px 100%; pointer-events: none;
         }
@@ -90,9 +89,6 @@
         #login-screen select option { background: var(--terminal-bg); }
         #login-error { color: red; display: none; margin: 0; }
 
-        @media (max-width: 768px) {
-            body, html { overflow: auto; }
-        }
     </style>
 </head>
 <body class="crt">
@@ -155,15 +151,90 @@
         let navigationHistory = [];
         let loggedInUsers = new Map();
         let seenNodes = new Set();
-        const typingSpeed = 15;
         let currentKeyHandler = null;
-        let typingSkip = null;
+
+        // Author-tunable engine constants. Edit these to change runtime behaviour
+        // without touching handler logic. Letter-based shortcuts gate on
+        // isTextInputFocused() so they never compete with text input fields.
+        const ENGINE_CONFIG = {
+            typingSpeed: 15,
+            postTypingEnterCooldownMs: 1000,
+            scrollStepPx: 40,
+        };
+
+        let currentTypingHandle = null;
+        let lastTypingEndAt = 0;
+        let autoFollowEnabled = true;
+        let suppressNextScrollEvent = false;
+        let suppressNextClickAfterSkip = false;
+
+        function isTextInputFocused() {
+            const el = document.activeElement;
+            if (!el) return false;
+            const tag = el.tagName;
+            if (tag === 'TEXTAREA') return true;
+            if (tag === 'INPUT') {
+                const type = (el.type || 'text').toLowerCase();
+                return ['text','password','email','search','url','tel','number'].includes(type);
+            }
+            return el.isContentEditable === true;
+        }
+
+        function abortCurrentTyping() {
+            if (currentTypingHandle && currentTypingHandle.isActive()) {
+                currentTypingHandle.cancel();
+            }
+            typingSound.stop();
+        }
+
+        function scrollFocusIntoViewIfNeeded(el) {
+            if (!el || typeof el.getBoundingClientRect !== 'function') return;
+            const rect = el.getBoundingClientRect();
+            if (rect.top < 0 || rect.bottom > window.innerHeight) {
+                suppressNextScrollEvent = true;
+                el.scrollIntoView({ block: 'nearest', behavior: 'auto' });
+            }
+        }
+
+        window.addEventListener('scroll', function() {
+            if (suppressNextScrollEvent) { suppressNextScrollEvent = false; return; }
+            autoFollowEnabled = false;
+        }, { passive: true });
 
         document.addEventListener('keydown', function(e) {
-            if (e.key === 'Enter' && typingSkip) {
+            if (currentTypingHandle && currentTypingHandle.isActive()) {
+                if (e.key === 'Enter' || e.key === 'Escape') {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    currentTypingHandle.skip();
+                }
+            }
+        }, true);
+
+        document.addEventListener('pointerdown', function(e) {
+            if (!currentTypingHandle || !currentTypingHandle.isActive()) return;
+            const isLeftClick = e.pointerType === 'mouse' && e.button === 0;
+            const isPrimaryTouch = (e.pointerType === 'touch' || e.pointerType === 'pen') && e.isPrimary;
+            if (!isLeftClick && !isPrimaryTouch) return;
+            suppressNextClickAfterSkip = true;
+            currentTypingHandle.skip();
+        }, true);
+
+        document.addEventListener('click', function(e) {
+            if (!suppressNextClickAfterSkip) return;
+            suppressNextClickAfterSkip = false;
+            e.stopPropagation();
+            e.preventDefault();
+        }, true);
+
+        document.addEventListener('keydown', function(e) {
+            if (isTextInputFocused()) return;
+            if (e.key === 'w' || e.key === 'W') {
                 e.preventDefault();
-                typingSound.stop();
-                typingSkip();
+                window.scrollBy({ top: -ENGINE_CONFIG.scrollStepPx, behavior: 'auto' });
+            } else if (e.key === 's' || e.key === 'S') {
+                e.preventDefault();
+                window.scrollBy({ top: ENGINE_CONFIG.scrollStepPx, behavior: 'auto' });
             }
         });
 
@@ -178,6 +249,7 @@
 
         // All'avvio, prova a scaricare il file manifest.json dalla cartella "dati"
         async function initBoot() {
+            abortCurrentTyping();
             try {
                 initSound();
                 const response = await fetch('dati/manifest.json');
@@ -254,6 +326,7 @@
                 if (bootFocusables.length > 0) bootFocusables[0].focus();
 
             } catch (error) {
+                abortCurrentTyping();
                 bootScreen.innerHTML = `<h2 style="color:red">ERRORE DI RETE</h2><p>Impossibile comunicare con la cartella 'dati'.<br>${error.message}</p>`;
                 const backBtn = document.createElement('button');
                 backBtn.className = 'choice-btn';
@@ -297,6 +370,7 @@
                 }, 1500);
 
             } catch (error) {
+                abortCurrentTyping();
                 bootScreen.innerHTML = `<h2 style="color:red">ERRORE LETTURA</h2><p>${error.message}</p>`;
                 const backBtn = document.createElement('button');
                 backBtn.className = 'choice-btn';
@@ -363,6 +437,7 @@
             document.getElementById('login-back').onclick = () => {
                 loginScreen.style.display = 'none';
                 if (isRootLogin) {
+                    abortCurrentTyping();
                     terminalContainer.style.display = 'none';
                     bootScreen.style.display = 'flex';
                     navigationHistory = [];
@@ -397,7 +472,8 @@
         function showAlreadyLoggedIn(username, onDone) {
             choicesDiv.style.display = 'none';
             choicesDiv.innerHTML = '';
-            const speed = Math.round(typingSpeed * 0.5);
+            const speed = Math.round(ENGINE_CONFIG.typingSpeed * 0.5);
+            autoFollowEnabled = true;
             typeWriterHTML(`<p>Utente ${username} connesso</p>`, contentDiv, () => {
                 setTimeout(onDone, 2000);
             }, speed);
@@ -406,8 +482,9 @@
         function renderNode(nodeId, node) {
             choicesDiv.style.display = 'none';
             choicesDiv.innerHTML = '';
-            const speed = seenNodes.has(nodeId) ? typingSpeed * 0.25 : typingSpeed;
+            const speed = seenNodes.has(nodeId) ? ENGINE_CONFIG.typingSpeed * 0.25 : ENGINE_CONFIG.typingSpeed;
             seenNodes.add(nodeId);
+            autoFollowEnabled = true;
             const htmlContent = marked.parse(node.text || '');
             if (htmlContent.trim()) typingSound.start();
             typeWriterHTML(htmlContent, contentDiv, () => {
@@ -439,32 +516,54 @@
             renderNode(nodeId, node);
         }
 
-        function typeWriterHTML(html, element, callback, speed = typingSpeed, onChar) {
-            typingSkip = null;
+        function typeWriterHTML(html, element, callback, speed = ENGINE_CONFIG.typingSpeed, onChar) {
+            if (currentTypingHandle && currentTypingHandle.isActive()) {
+                currentTypingHandle.cancel();
+            }
+
+            function finish() {
+                lastTypingEndAt = performance.now();
+                if (callback) callback();
+            }
+
             if (speed === 0) {
                 element.innerHTML = html;
-                if (callback) callback();
+                currentTypingHandle = null;
+                finish();
                 return;
             }
+
             element.innerHTML = '';
             let i = 0;
             let isTag = false;
             let currentText = '';
             let done = false;
+            let cancelled = false;
 
-            typingSkip = function() {
-                if (!done) {
+            const handle = {
+                skip() {
+                    if (done || cancelled) return;
                     done = true;
-                    typingSkip = null;
                     element.innerHTML = html;
-                    if (callback) callback();
+                    currentTypingHandle = null;
+                    finish();
+                },
+                cancel() {
+                    if (done || cancelled) return;
+                    cancelled = true;
+                    done = true;
+                    currentTypingHandle = null;
+                },
+                isActive() {
+                    return !done && !cancelled;
                 }
             };
+            currentTypingHandle = handle;
 
             function type() {
-                if (done) return;
+                if (done || cancelled) return;
                 if (i < html.length) {
-                    let char = html.charAt(i);
+                    const char = html.charAt(i);
                     currentText += char;
 
                     if (char === '<') isTag = true;
@@ -474,14 +573,21 @@
 
                     if (!isTag && char.trim() !== '') {
                         if (onChar) onChar();
+                        if (autoFollowEnabled) {
+                            const rect = element.getBoundingClientRect();
+                            if (rect.bottom > window.innerHeight) {
+                                suppressNextScrollEvent = true;
+                                element.scrollIntoView({ block: 'end', behavior: 'auto' });
+                            }
+                        }
                     }
 
                     i++;
                     setTimeout(type, isTag ? 0 : speed);
                 } else {
                     done = true;
-                    typingSkip = null;
-                    if (callback) callback();
+                    currentTypingHandle = null;
+                    finish();
                 }
             }
             type();
@@ -502,18 +608,24 @@
 
                 if (e.key === 'ArrowDown' && !isSelect) {
                     e.preventDefault();
-                    focusables[(idx + 1) % focusables.length].focus();
+                    const next = focusables[(idx + 1) % focusables.length];
+                    next.focus();
+                    scrollFocusIntoViewIfNeeded(next);
                     selectionSound();
                 } else if (e.key === 'ArrowUp' && !isSelect) {
                     e.preventDefault();
-                    focusables[(idx - 1 + focusables.length) % focusables.length].focus();
+                    const prev = focusables[(idx - 1 + focusables.length) % focusables.length];
+                    prev.focus();
+                    scrollFocusIntoViewIfNeeded(prev);
                     selectionSound();
                 } else if (e.key === 'Enter' && isButton) {
                     e.preventDefault();
                     el.click();
                 } else if (e.key === 'Enter' && isSelect) {
                     e.preventDefault();
-                    focusables[(idx + 1) % focusables.length].focus();
+                    const next = focusables[(idx + 1) % focusables.length];
+                    next.focus();
+                    scrollFocusIntoViewIfNeeded(next);
                 }
             };
         }
@@ -563,14 +675,19 @@
                 const idx = buttons.indexOf(document.activeElement);
                 if (e.key === 'ArrowDown') {
                     e.preventDefault();
-                    buttons[(idx + 1) % buttons.length].focus();
+                    const next = buttons[(idx + 1) % buttons.length];
+                    next.focus();
+                    scrollFocusIntoViewIfNeeded(next);
                     selectionSound();
                 } else if (e.key === 'ArrowUp') {
                     e.preventDefault();
-                    buttons[(idx - 1 + buttons.length) % buttons.length].focus();
+                    const prev = buttons[(idx - 1 + buttons.length) % buttons.length];
+                    prev.focus();
+                    scrollFocusIntoViewIfNeeded(prev);
                     selectionSound();
                 } else if (e.key === 'Enter') {
                     e.preventDefault();
+                    if (performance.now() - lastTypingEndAt < ENGINE_CONFIG.postTypingEnterCooldownMs) return;
                     if (idx !== -1) document.activeElement.click();
                 } else if (e.key === 'Escape') {
                     e.preventDefault();
@@ -581,7 +698,10 @@
             };
 
             document.addEventListener('keydown', currentKeyHandler);
-            if (buttons.length > 0) buttons[0].focus();
+            if (buttons.length > 0) {
+                buttons[0].focus();
+                scrollFocusIntoViewIfNeeded(buttons[0]);
+            }
         }
 
         function goBack() {
@@ -593,6 +713,7 @@
         }
 
         function disconnectTerminal() {
+            abortCurrentTyping();
             terminalData = {};
             navigationHistory = [];
             seenNodes = new Set();
