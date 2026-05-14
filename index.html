@@ -55,6 +55,29 @@
         p { line-height: 1.5; }
         .cursor { animation: blink 1s step-end infinite; }
         @keyframes blink { 50% { opacity: 0; } }
+
+        #login-screen {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--terminal-bg); z-index: 20;
+            flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; gap: 1rem;
+        }
+        #login-screen select,
+        #login-screen input[type="password"] {
+            background: transparent; color: var(--terminal-green);
+            border: 1px solid var(--terminal-green); font-family: inherit;
+            font-size: 1rem; padding: 0.4rem; margin: 0.3rem 0;
+            text-shadow: 0 0 5px var(--terminal-green); display: block;
+        }
+
+        #hidden-input {
+            background: transparent; color: var(--terminal-green);
+            border: 1px solid var(--terminal-green); font-family: inherit;
+            font-size: 1rem; padding: 0.4rem;
+            text-shadow: 0 0 5px var(--terminal-green); margin-top: 1rem;
+        }
+        #login-screen select option { background: var(--terminal-bg); }
+        #login-error { color: red; display: none; margin: 0; }
     </style>
 </head>
 <body class="crt">
@@ -66,6 +89,15 @@
     </div>
 
     <audio id="type-sound" src="click.mp3" preload="auto"></audio>
+
+    <div id="login-screen">
+        <h2>ACCESSO RISERVATO</h2>
+        <p id="login-error">CREDENZIALI NON VALIDE</p>
+        <select id="login-username"></select>
+        <input type="password" id="login-password" placeholder="PASSWORD">
+        <button class="choice-btn" id="login-submit">[ ACCEDI ]</button>
+        <button class="choice-btn" id="login-back">[ Torna al menu ]</button>
+    </div>
 
     <div id="terminal-container">
         <div id="screen-content"></div><span class="cursor">_</span>
@@ -81,7 +113,13 @@
         
         let terminalData = {};
         let navigationHistory = [];
-        const typingSpeed = 25; 
+        let loggedInUsers = new Map();
+        const typingSpeed = 25;
+
+        const loginScreen = document.getElementById('login-screen');
+        const loginUsernameEl = document.getElementById('login-username');
+        const loginPasswordEl = document.getElementById('login-password');
+        const loginErrorEl = document.getElementById('login-error');
 
         // All'avvio, prova a scaricare il file manifest.json dalla cartella "dati"
         async function initBoot() {
@@ -90,15 +128,66 @@
                 if (!response.ok) throw new Error("Manifest non trovato");
                 const tapes = await response.json();
 
+                const publicTapes = tapes.filter(t => t.public === true);
+                const hiddenTapes = tapes.filter(t => t.public !== true);
+
                 // Ricostruisce la schermata iniziale con i file trovati
                 bootScreen.innerHTML = '<h2>ROBCO INDUSTRIES - UNIFIED OPERATING SYSTEM</h2><p>SELEZIONARE ARCHIVIO DA CARICARE:</p>';
 
-                tapes.forEach(tape => {
+                publicTapes.forEach(tape => {
                     const btn = document.createElement('button');
                     btn.className = 'choice-btn';
                     btn.textContent = `[ ACCEDI: ${tape.nome} ]`;
                     btn.onclick = () => loadServerFile(tape.file);
                     bootScreen.appendChild(btn);
+                });
+
+                const separator = document.createElement('p');
+                separator.textContent = '---';
+                bootScreen.appendChild(separator);
+
+                const hiddenInputEl = document.createElement('input');
+                hiddenInputEl.type = 'text';
+                hiddenInputEl.id = 'hidden-input';
+                hiddenInputEl.placeholder = 'INSERISCI NOME ARCHIVIO';
+                hiddenInputEl.autocomplete = 'off';
+                bootScreen.appendChild(hiddenInputEl);
+
+                const hiddenSubmitEl = document.createElement('button');
+                hiddenSubmitEl.className = 'choice-btn';
+                hiddenSubmitEl.id = 'hidden-submit';
+                hiddenSubmitEl.textContent = '[ CARICA ]';
+                bootScreen.appendChild(hiddenSubmitEl);
+
+                const hiddenErrorEl = document.createElement('p');
+                hiddenErrorEl.id = 'hidden-error';
+                hiddenErrorEl.style.display = 'none';
+                hiddenErrorEl.style.color = 'red';
+                hiddenErrorEl.textContent = 'ARCHIVIO NON TROVATO';
+                bootScreen.appendChild(hiddenErrorEl);
+
+                const hiddenInput = document.getElementById('hidden-input');
+                const hiddenError = document.getElementById('hidden-error');
+                const hiddenSubmit = document.getElementById('hidden-submit');
+
+                function lookupHidden() {
+                    const value = hiddenInput.value.trim();
+                    hiddenError.style.display = 'none';
+                    if (!value) {
+                        hiddenError.style.display = 'block';
+                        return;
+                    }
+                    const match = hiddenTapes.find(t => t.nome.toLowerCase() === value.toLowerCase());
+                    if (match) {
+                        loadServerFile(match.file);
+                    } else {
+                        hiddenError.style.display = 'block';
+                    }
+                }
+
+                hiddenSubmit.onclick = lookupHidden;
+                hiddenInput.addEventListener('keydown', e => {
+                    if (e.key === 'Enter') lookupHidden();
                 });
 
             } catch (error) {
@@ -132,6 +221,15 @@
 
                 // Finto tempo di caricamento (1.5 secondi) per immersione
                 setTimeout(() => {
+                    if (terminalData.login) {
+                        const loggedUser = getLoggedInUser(terminalData.login);
+                        if (!loggedUser) {
+                            showLoginView(terminalData.login, (username) => {
+                                startSystem(() => showAlreadyLoggedIn(username, () => loadNode('start')));
+                            });
+                            return;
+                        }
+                    }
                     startSystem();
                 }, 1500);
 
@@ -145,29 +243,106 @@
             }
         }
 
-        function startSystem() {
+        function startSystem(after) {
             bootScreen.style.display = 'none';
             terminalContainer.style.display = 'block';
-            loadNode('start');
+            if (after) after();
+            else loadNode('start');
+        }
+
+        function getLoginForNode(nodeId) {
+            const node = terminalData[nodeId];
+            return (node && node.login) ? node.login : null;
+        }
+
+        function getLoggedInUser(loginBlock) {
+            for (const u of loginBlock.users) {
+                if (loggedInUsers.has(u.username)) return u.username;
+            }
+            return null;
+        }
+
+        function showLoginView(loginBlock, onSuccess) {
+            loginUsernameEl.innerHTML = '';
+            loginBlock.users.forEach(u => {
+                const opt = document.createElement('option');
+                opt.value = u.username;
+                opt.textContent = u.username;
+                loginUsernameEl.appendChild(opt);
+            });
+            loginPasswordEl.value = '';
+            loginErrorEl.style.display = 'none';
+            loginScreen.style.display = 'flex';
+
+            const submitBtn = document.getElementById('login-submit');
+            const backBtn = document.getElementById('login-back');
+            const newSubmit = submitBtn.cloneNode(true);
+            submitBtn.parentNode.replaceChild(newSubmit, submitBtn);
+            const newBack = backBtn.cloneNode(true);
+            backBtn.parentNode.replaceChild(newBack, backBtn);
+
+            document.getElementById('login-submit').onclick = () => {
+                const selectedUser = loginBlock.users.find(u => u.username === loginUsernameEl.value);
+                if (selectedUser && selectedUser.password === loginPasswordEl.value) {
+                    loggedInUsers.set(selectedUser.username, true);
+                    loginScreen.style.display = 'none';
+                    onSuccess(selectedUser.username);
+                } else {
+                    loginErrorEl.style.display = 'block';
+                }
+            };
+
+            document.getElementById('login-back').onclick = () => {
+                loginScreen.style.display = 'none';
+                terminalContainer.style.display = 'none';
+                bootScreen.style.display = 'flex';
+                navigationHistory = [];
+                initBoot();
+            };
+        }
+
+        function showAlreadyLoggedIn(username, onDone) {
+            choicesDiv.style.display = 'none';
+            choicesDiv.innerHTML = '';
+            const speed = Math.round(typingSpeed * 0.5);
+            typeWriterHTML(`<p>Utente ${username} connesso</p>`, contentDiv, () => {
+                setTimeout(onDone, 2000);
+            }, speed);
+        }
+
+        function renderNode(node) {
+            choicesDiv.style.display = 'none';
+            choicesDiv.innerHTML = '';
+            const htmlContent = marked.parse(node.text);
+            typeWriterHTML(htmlContent, contentDiv, () => {
+                showChoices(node.choices);
+            });
         }
 
         function loadNode(nodeId, isBack = false) {
             const node = terminalData[nodeId];
             if (!node) return;
 
-            if (!isBack) navigationHistory.push(nodeId);
+            const loginBlock = getLoginForNode(nodeId);
+            if (loginBlock) {
+                const loggedUser = getLoggedInUser(loginBlock);
+                if (!loggedUser) {
+                    showLoginView(loginBlock, (username) => {
+                        if (!isBack) navigationHistory.push(nodeId);
+                        showAlreadyLoggedIn(username, () => renderNode(node));
+                    });
+                    return;
+                }
+                if (!isBack) navigationHistory.push(nodeId);
+                showAlreadyLoggedIn(loggedUser, () => renderNode(node));
+                return;
+            }
 
-            choicesDiv.style.display = 'none';
-            choicesDiv.innerHTML = '';
-            
-            const htmlContent = marked.parse(node.text);
-            
-            typeWriterHTML(htmlContent, contentDiv, () => {
-                showChoices(node.choices);
-            });
+            if (!isBack) navigationHistory.push(nodeId);
+            renderNode(node);
         }
 
-        function typeWriterHTML(html, element, callback) {
+        function typeWriterHTML(html, element, callback, speed = typingSpeed) {
             element.innerHTML = '';
             let i = 0;
             let isTag = false;
@@ -189,7 +364,7 @@
                     }
 
                     i++;
-                    setTimeout(type, isTag ? 0 : typingSpeed);
+                    setTimeout(type, isTag ? 0 : speed);
                 } else {
                     if (callback) callback();
                 }

@@ -1,0 +1,27 @@
+{
+  "login": {
+    "users": [
+      { "username": "Amministratore", "password": "vault101" }
+    ]
+  },
+  "start": {
+    "text": "# TERMINALE VAULT-TEC — ACCESSO RISERVATO\n\nBenvenuto, **Amministratore**.\n\nStai consultando il database interno del Vault 101. Tutte le operazioni sono registrate.\n\nSeleziona sezione:",
+    "choices": [
+      { "label": "[ Archivi generali ]", "target": "archivi_generali" },
+      { "label": "[ Zona ingegneria — CLASSIFICATO ]", "target": "zona_ingegneria" }
+    ]
+  },
+  "archivi_generali": {
+    "text": "# ARCHIVI GENERALI\n\nNessuna anomalia rilevata. Scorte idriche al 72%. Popolazione attuale: 84 unità.\n\nUltimo aggiornamento: 23/10/2077.",
+    "choices": []
+  },
+  "zona_ingegneria": {
+    "login": {
+      "users": [
+        { "username": "Ingegnere Capo", "password": "robobrain" }
+      ]
+    },
+    "text": "# ZONA INGEGNERIA — CLASSIFICATO\n\nSistema GECK: **PRONTO**.\nReattore a fusione: operativo.\nProtocollo di emergenza Omega: **NON ATTIVATO**.\n\n> *L'accesso non autorizzato a questa sezione è punibile ai sensi del codice interno Vault-Tec, sezione 14-G.*",
+    "choices": []
+  }
+}
