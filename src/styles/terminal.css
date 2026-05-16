@@ -1,0 +1,82 @@
+        :root {
+            --terminal-green: #33ff00;
+            --terminal-bg: #0a0a0a;
+        }
+
+        body, html {
+            margin: 0; padding: 0;
+            background-color: var(--terminal-bg);
+            color: var(--terminal-green);
+            font-family: 'Courier New', Courier, monospace;
+            min-height: 100%;
+            text-shadow: 0 0 5px var(--terminal-green);
+        }
+
+        .crt::before {
+            content: " "; display: block; position: fixed; inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
+            z-index: 2; background-size: 100% 4px, 6px 100%; pointer-events: none;
+        }
+
+        #boot-screen {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--terminal-bg); z-index: 10;
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            text-align: center;
+            padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1rem, env(safe-area-inset-left));
+            box-sizing: border-box;
+        }
+
+        #terminal-container {
+            padding: 2rem max(2rem, env(safe-area-inset-right)) 2rem max(2rem, env(safe-area-inset-left));
+            max-width: 800px; margin: 0 auto; position: relative; z-index: 1; display: none;
+            box-sizing: border-box;
+        }
+
+        #screen-content { min-height: 200px; }
+        #choices-container { margin-top: 2rem; display: none; }
+
+        .choice-btn {
+            display: block; color: var(--terminal-green); background: transparent;
+            border: none; font-family: inherit; font-size: 1.1rem;
+            text-align: left; cursor: pointer; margin-bottom: 0.5rem; text-shadow: inherit; transition: all 0.2s;
+        }
+
+        .choice-btn::before { content: "> "; }
+        .choice-btn:hover, .choice-btn:focus { background-color: var(--terminal-green); color: var(--terminal-bg); text-shadow: none; outline: none; }
+
+        .choice-btn-system { opacity: 0.5; text-shadow: none; font-size: 0.9rem; }
+        .choice-btn-system:hover, .choice-btn-system:focus { opacity: 1; }
+
+        .system-separator { opacity: 0.3; margin: 0.5rem 0 0.25rem 0; line-height: 1; }
+
+        h1, h2, h3 { text-transform: uppercase; margin-bottom: 1rem; }
+        p { line-height: 1.5; }
+        .cursor { animation: blink 1s step-end infinite; }
+        @keyframes blink { 50% { opacity: 0; } }
+
+        #login-screen {
+            display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background-color: var(--terminal-bg); z-index: 20;
+            flex-direction: column; justify-content: center; align-items: center;
+            text-align: center; gap: 1rem;
+            padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1rem, env(safe-area-inset-left));
+            box-sizing: border-box;
+        }
+        #login-screen select,
+        #login-screen input[type="password"] {
+            background: transparent; color: var(--terminal-green);
+            border: 1px solid var(--terminal-green); font-family: inherit;
+            font-size: 1rem; padding: 0.4rem; margin: 0.3rem 0;
+            text-shadow: 0 0 5px var(--terminal-green); display: block;
+        }
+
+        #hidden-input {
+            background: transparent; color: var(--terminal-green);
+            border: 1px solid var(--terminal-green); font-family: inherit;
+            font-size: 1rem; padding: 0.4rem;
+            text-shadow: 0 0 5px var(--terminal-green); margin-top: 1rem;
+        }
+        #login-screen select option { background: var(--terminal-bg); }
+        #login-error { color: red; display: none; margin: 0; }

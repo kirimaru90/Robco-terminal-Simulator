@@ -3,7 +3,7 @@
         "text": "# ROBCO INDUSTRIES (TM) TERMLINK\n## GUIDA OPERATIVA ALL'INTERFACCIA UNIFIED OS\n---------------------------------------\nVERSIONE MANUALE: 1.0.4-B\nSTATO: DISTRIBUZIONE PRIORITARIA\n---------------------------------------\n\nBenvenuto, Operatore. Se stai leggendo questo olonastro, significa che sei stato selezionato per interfacciarti con la tecnologia di calcolo più avanzata del mondo post-moderno.\n\nQuesta guida ti istruirà sulle procedure standard di navigazione per massimizzare la tua efficienza ed evitare il surriscaldamento dei circuiti cerebrali (e del terminale).\n\nSelezionare un modulo di addestramento:",
         "choices": [
             {
-                "label": "[ 01. NAVIGAZIONE DI BASE ]",
+                "label": "[ 01. NAVIGAZIONE DI BASE B ]",
                 "target": "navigazione"
             },
             {

@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Skill(opsx:propose)",
+      "Skill(opsx:propose:*)",
+      "Bash(New-Item -ItemType Directory -Force \"src/api\", \"src/state\", \"src/engine\", \"src/screens\", \"src/styles\")",
+      "Bash(Write-Host \"dirs created\")"
+    ]
+  }
+}
