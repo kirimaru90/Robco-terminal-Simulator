@@ -1,23 +1,41 @@
 {
-  "start": {
-    "text": "# ROBCO INDUSTRIES UNIFIED OPERATING SYSTEM\nCOPYRIGHT 2075-2077 ROBCO INDUSTRIES\n-Server 1-\n\nBenvenuto, Utente. Inserire comando.",
-    "choices": [
-      { "label": "Leggi i log di sistema", "target": "logs" },
-      { "label": "Gestione Torrette di Sicurezza", "target": "turrets" }
-    ]
+  "content": {
+    "meta": {
+      "title": "Progetto Purity (Riservato)",
+      "id": "data",
+      "public": false
+    },
+    "state": {
+      "local": null,
+      "global": null
+    },
+    "nodes": {
+      "start": {
+        "text": "# ROBCO INDUSTRIES UNIFIED OPERATING SYSTEM\nCOPYRIGHT 2075-2077 ROBCO INDUSTRIES\n-Server 1-\n\nBenvenuto, Utente. Inserire comando.",
+        "choices": [
+          { "label": "Leggi i log di sistema", "target": "logs" },
+          { "label": "Gestione Torrette di Sicurezza", "target": "turrets" }
+        ]
+      },
+      "logs": {
+        "text": "## LOG DI SISTEMA\n\n* **23/10/2077**: Rilevati impatti multipli. Connessione al mainframe persa.\n* **24/10/2077**: Passaggio ad alimentazione d'emergenza.\n\n*Nessuna ulteriore registrazione.*",
+        "choices": []
+      },
+      "turrets": {
+        "text": "## CONTROLLO TORRETTE\n\n**ATTENZIONE:** Sensori offline. Impossibile determinare lo stato dei bersagli. \nProcedere con il reset manuale?",
+        "choices": [
+          { "label": "Esegui Reset Manuale", "target": "reset_success" }
+        ]
+      },
+      "reset_success": {
+        "text": "### ESECUZIONE RESET...\n\nReset completato. Le torrette sono ora in modalità **SOVRASCRITTURA MANUALE**.\n\nChe il cielo ci aiuti.",
+        "choices": []
+      }
+    },
+    "login": {
+      "users": []
+    }
   },
-  "logs": {
-    "text": "## LOG DI SISTEMA\n\n* **23/10/2077**: Rilevati impatti multipli. Connessione al mainframe persa.\n* **24/10/2077**: Passaggio ad alimentazione d'emergenza.\n\n*Nessuna ulteriore registrazione.*",
-    "choices": []
-  },
-  "turrets": {
-    "text": "## CONTROLLO TORRETTE\n\n**ATTENZIONE:** Sensori offline. Impossibile determinare lo stato dei bersagli. \nProcedere con il reset manuale?",
-    "choices": [
-      { "label": "Esegui Reset Manuale", "target": "reset_success" }
-    ]
-  },
-  "reset_success": {
-    "text": "### ESECUZIONE RESET...\n\nReset completato. Le torrette sono ora in modalità **SOVRASCRITTURA MANUALE**.\n\nChe il cielo ci aiuti.",
-    "choices": []
-  }
+  "localState": {},
+  "globalState": {}
 }

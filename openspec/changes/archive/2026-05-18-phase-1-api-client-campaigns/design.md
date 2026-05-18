@@ -20,7 +20,7 @@ Existing engine behavior (typewriter, sounds, keyboard nav, back history, in-JS 
 - A single thin fetch wrapper (`src/api/client.js`) that every API caller in this phase (and future phases) uses, so error handling and base-URL handling live in one place.
 - A new top-level `campaign-select` screen that becomes the first thing the user sees, replacing the direct boot-into-terminal-list flow.
 - The existing terminal-list UI (`boot.js`) repurposed to render terminals **within a chosen campaign**, driven by `GET /campaigns/:id/terminals`.
-- Hidden-tape access surface preserved (input, button, error) but backed by `GET /terminals/:id/load` instead of a local search.
+- Hidden-tape access surface preserved (input, button, error) but backed by `GET /campaigns/:id/terminals/by-meta/:metaId` instead of a local search.
 - Zero observable behavior change in: typewriter cadence, sounds, keyboard navigation, fictional login flow, back history, choice rendering, terminal-exit, file-error back navigation.
 - A deployment without `dati/` works end-to-end for every currently-existing holotape.
 
@@ -66,7 +66,7 @@ New flow:
 3. Zero results → render `Nessuna campagna disponibile` + (in this phase) a retry button. No `[ Accedi ]` button (Phase 4 adds it).
 4. Exactly one result → call `onCampaignSelected(campaign)` immediately, skipping the chooser UI entirely (no flash of chooser).
 5. Multiple results → render a chooser (one CRT button per campaign with `[ ACCEDI: <nome> ]`).
-6. `onCampaignSelected(campaign)` mounts the existing terminal-list screen, passing the campaign id so it fetches `GET /campaigns/:id/terminals` instead of `dati/manifest.json`.
+6. `onCampaignSelected(campaign)` mounts the existing terminal-list screen, passing the campaign id so it fetches `GET /campaigns/:id/terminals` instead of `dati/manifest.json`. The client filters the returned list to `isPublic === true` before rendering buttons; non-public terminals are accessible only via the hidden-input path.
 7. The terminal-list screen's existing "back to menu" affordance navigates back to `campaign-select`.
 
 The existing `mountBoot(bootEl, …)` function is the right home for the terminal-list screen, but it must now accept a `campaignId` and drop the `fetch('dati/manifest.json')` call. We rename the screen folder/file to `terminal-list.js` for clarity — `boot` no longer means "boot of the app", `campaign-select` does.
@@ -75,24 +75,50 @@ The existing `mountBoot(bootEl, …)` function is the right home for the termina
 - *Keep `boot.js` named "boot" and add a separate "campaign-select" screen on top* — rejected. The word "boot" was already overloaded ("ROBCO boot sequence" vs. "app entry point"). Renaming once now beats every future reader having to disambiguate.
 - *Always render the chooser, even for a single campaign* — rejected. The architecture doc explicitly says single-campaign should enter directly; matching it now means the "single public campaign" deployment never sees an extra click.
 
-### D4. Hidden-tape lookup: submit the typed id to `GET /terminals/:id/load` directly
+### D4. Hidden-tape lookup: submit the typed meta id to `GET /campaigns/:id/terminals/by-meta/:metaId`
 
 The existing UI surface from `boot.js` (text input with placeholder `INSERISCI NOME ARCHIVIO`, `[ CARICA ]` button, `ARCHIVIO NON TROVATO` error, error clears on resubmit) is preserved on the terminal-list screen verbatim. What changes is the submit handler:
 - Trim input. Empty → show error, do not call the API.
-- Non-empty → call `apiGet('/terminals/' + encodeURIComponent(value) + '/load')`.
-- 2xx → treat the response as the terminal payload and hand it to the existing terminal-loading code path (the same path used when a visible button is clicked).
-- 404 → show `ARCHIVIO NON TROVATO`. This is the only status that maps to "not found" — other 4xx/5xx surface a generic network error (consistent with existing `ERRORE DI RETE` handling), so a server-side authorization error never leaks "this terminal exists but you can't see it".
-- The client holds **no** hidden-terminal metadata. It does not pre-fetch a list of hidden ids. The id-to-payload resolution is server-side only.
+- Non-empty → call `apiGet('/campaigns/' + encodeURIComponent(campaignId) + '/terminals/by-meta/' + encodeURIComponent(value))`, where `campaignId` is the id of the currently-selected campaign (already held by the terminal-list screen).
+- 2xx → the response is the full playback payload (same shape `GET /terminals/:id/load` returns: `{ content: { nodes, login, meta, state }, localState, globalState }`). The terminal-list screen hands this payload directly to the loader (via the `onTerminalDataLoaded(rawData)` callback passed in by `main.js`) — no second `/load` round-trip.
+- 404 → show `ARCHIVIO NON TROVATO`. Any other error (4xx, 5xx, network, parse) also shows `ARCHIVIO NON TROVATO`, so authorization-related failures do not leak the existence of a terminal.
+- The client holds **no** hidden-terminal metadata. It does not pre-fetch a list of hidden ids. The slug-to-terminal resolution is server-side only.
 
 **Alternatives considered:**
-- *A separate `GET /terminals/by-secret/:id` endpoint* — rejected. The architecture doc treats hidden vs. visible as a server-side authorization concern, not a separate endpoint. `GET /terminals/:id/load` returning 404 for "not visible to you" is sufficient.
+- *Use `GET /terminals/:id/load` directly with the typed value as the terminal id* — rejected. The API exposes `by-meta/:metaId` as the explicit endpoint for slug-based lookup of hidden terminals. Using the load endpoint with an arbitrary slug would conflate meta ids with internal terminal ids and rely on the server to handle them interchangeably, which is not guaranteed by the contract.
 - *Case-insensitive client-side normalization before submit* — rejected. The legacy code did `toLowerCase()` for the local search, but case sensitivity is now a server concern. Submit the trimmed value as typed; if the server wants case-insensitivity it normalizes.
 
 ### D5. Terminal-list ↔ terminal-loader contract: ids, not file paths
 
-After this change, `onTapeSelected` (or its successor) receives a terminal id, not a `dati/<filename>` string. The loader fetches `GET /terminals/:id/load` and feeds the result into the existing `terminal.loadTapeData(data)` path. The "data shape" contract with the engine is unchanged for legacy holotapes: top-level `start` node, optional `login` block, choice graph. Phase 2 will extend the engine to handle `state`, `variants`, `components`; Phase 1 must accept those fields being absent without falling over (it already does — legacy holotapes had none of them).
+After this change, `onTapeSelected` (or its successor) receives a terminal id, not a `dati/<filename>` string. The loader fetches `GET /terminals/:id/load` and unpacks the envelope before touching the engine.
 
-The fictional-login flow continues to read `data.login` and run the existing in-JS comparison. If the server has already stripped credentials, the in-JS comparison will simply find no matching user and reject the login; we accept that as the intended behavior — actual server-side fictional login lands in Phase 5.
+**API response envelope:**
+```
+{
+  content: {
+    meta:  { title, id, isPublic },
+    state: { local, global },
+    nodes: { [nodeId]: { text?, choices?, login? } },
+    login: { users: [] }
+  },
+  localState: {},
+  globalState: {}
+}
+```
+
+`main.js` extracts:
+- `rawData.content.nodes` → passed to `terminal.loadTapeData(nodes)`. The engine receives a flat map of nodes keyed by id, exactly as before.
+- `rawData.content.login` → used for the global login gate. The gate fires only when `login.users.length > 0`; `login` is always present in the envelope so a truthiness check is insufficient.
+
+Per-node login (e.g. a single node that requires credentials) lives as a `login` field inside the node object inside `nodes`. `terminal.js#getLoginForNode` reads it unchanged.
+
+Phase 2 will extend the engine to handle `state`, `variants`, `components`; Phase 1 ignores those fields (they are absent from the envelope in this phase).
+
+The fictional-login flow continues to run the existing in-JS comparison against `content.login.users`. If the server has already stripped credentials, the in-JS comparison will simply find no matching user and reject the login; we accept that as the intended behavior — actual server-side fictional login lands in Phase 5.
+
+**Alternatives considered:**
+- *Keep the flat top-level format (nodes at root, `login` at root)* — rejected. The API returns the envelope format; adapting the dati files now ensures the local file corpus stays consistent with what the backend sends, so offline reference files remain useful.
+- *Strip the envelope in a middleware layer between `apiGet` and `handleTerminalSelected`* — rejected. The envelope carries `meta` and future `state`/`globalState` fields that Phase 2+ will need. Unpacking only what Phase 1 needs (nodes + login) at the call site is simpler and leaves the full envelope accessible.
 
 ### D6. Service worker: drop dead pre-cache entries; do not introduce a new cache strategy
 
@@ -102,7 +128,7 @@ After this change, the SW must not pre-cache `dati/manifest.json` nor any `dati/
 
 - **[API contract drift while server is evolving]** → Pin to the swagger version checked into `reference/Swagger API.html`. The normalized `ApiError` (D1) plus the explicit 404 mapping in the hidden lookup (D4) means a contract drift surfaces as a clean error message rather than a silently-broken UI. Re-pin when the server contract bumps.
 - **[Two screens now share the terminal-list module, increasing coupling]** → The terminal-list module takes a `campaignId` parameter and a single "go back" callback; it does not reach into `campaign-select` internals. The coupling is parameter-passing only, which is acceptable.
-- **[Legacy holotapes assume credentials are present in payload for fictional login]** → Server may strip them now or later. If stripped early, the in-JS login screen will reject every login until Phase 5 ships. Mitigation: confirm with the server team whether stripping is active in the deployment we test against; if it is, scope this change's "done when" to terminals without `login` blocks until Phase 5 lands.
+- **[Legacy holotapes assume credentials are present in payload for fictional login]** → Server may strip them now or later. If stripped early, the in-JS login screen will reject every login until Phase 5 ships. Mitigation: confirm with the server team whether stripping is active in the deployment we test against; if it is, scope this change's "done when" to terminals without `login` blocks until Phase 5 lands. Credentials sit in `content.login.users` (global gate) or inside a node's `login.users` (per-node gate) — both are subject to server-side stripping.
 - **[Single-campaign auto-enter could mask a server bug where the campaign list shows only one item by mistake]** → Acceptable. The user can still hit "back" from inside the campaign to see the (re-fetched) campaign list. If the bug persists, the chooser would not have helped either.
 - **[Renaming `boot.js` → `terminal-list.js` invalidates muscle memory and any external links]** → No external links exist (internal-only module). One-time grep + rename is cheap; doing it now beats doing it later when more code references it.
 - **[Anonymous-only means we ship a `[ ]` placeholder for `[ Accedi ]`]** → No. We ship **no** `[ Accedi ]` button in Phase 1. Phase 4 adds it. The campaign-selection screen is a real, working screen for anonymous users from day one.

@@ -48,6 +48,10 @@ When `GET /campaigns` returns more than one campaign, the campaign-selection scr
 - **WHEN** the chooser is displayed with multiple campaigns
 - **THEN** the existing keyboard navigation behavior (arrow keys, Enter to activate) SHALL apply to the campaign buttons in declaration order
 
+#### Scenario: Pointer hover plays selection sound
+- **WHEN** the user moves the pointer over a campaign button
+- **THEN** the selection sound SHALL play, identical to the behavior in the terminal screen's choice buttons (`mouseenter` → `selectionSound`)
+
 ---
 
 ### Requirement: Empty-state message

@@ -1,6 +1,24 @@
 {
-  "start": {
-    "text": "# DIRETTIVA OMEGA\n\n*CLASSIFICATO — SOLO PERSONALE AUTORIZZATO*\n\nHai trovato il terminale segreto.",
-    "choices": []
-  }
+  "content": {
+    "meta": {
+      "title": "Direttiva Omega",
+      "id": "Protocollo Omega",
+      "public": false
+    },
+    "state": {
+      "local": null,
+      "global": null
+    },
+    "nodes": {
+      "start": {
+        "text": "# DIRETTIVA OMEGA\n\n*CLASSIFICATO — SOLO PERSONALE AUTORIZZATO*\n\nHai trovato il terminale segreto.",
+        "choices": []
+      }
+    },
+    "login": {
+      "users": []
+    }
+  },
+  "localState": {},
+  "globalState": {}
 }

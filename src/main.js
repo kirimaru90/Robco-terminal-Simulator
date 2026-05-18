@@ -2,18 +2,20 @@ import { abortCurrentTyping } from './engine/typewriter.js';
 import { dataTerminalSound } from './engine/sounds.js';
 import { makeNavHandler } from './engine/keynav.js';
 import { getLoggedInUser } from './engine/login-fictional.js';
-import { mountBoot } from './screens/boot.js';
+import { apiGet } from './api/client.js';
+import { mountCampaignSelect } from './screens/campaign-select.js';
+import { mountTerminalList } from './screens/terminal-list.js';
 import { mountTerminal } from './screens/terminal.js';
 import { mountLoginFictional } from './screens/login-fictional.js';
 
 document.addEventListener('DOMContentLoaded', () => {
-    const bootEl      = document.getElementById('boot-screen');
-    const loginEl     = document.getElementById('login-screen');
-    const terminalEl  = document.getElementById('terminal-container');
-    const contentEl   = document.getElementById('screen-content');
-    const choicesEl   = document.getElementById('choices-container');
+    const campaignSelectEl = document.getElementById('campaign-select-screen');
+    const bootEl           = document.getElementById('boot-screen');
+    const loginEl          = document.getElementById('login-screen');
+    const terminalEl       = document.getElementById('terminal-container');
+    const contentEl        = document.getElementById('screen-content');
+    const choicesEl        = document.getElementById('choices-container');
 
-    // Single shared keyboard-handler slot — replaces the global currentKeyHandler pattern.
     let _currentKeyHandler = null;
     function setKeyHandler(handler) {
         if (_currentKeyHandler) document.removeEventListener('keydown', _currentKeyHandler);
@@ -21,9 +23,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (handler) document.addEventListener('keydown', handler);
     }
 
-    // Mount screen modules
+    let currentCampaign = null;
+
     const terminal = mountTerminal(contentEl, choicesEl, terminalEl, {
-        onDisconnect: showBoot,
+        onDisconnect: showCampaignSelect,
         onRequestLogin(loginBlock, onSuccess, onBack) {
             loginEl.style.display = 'flex';
             terminalEl.style.display = 'none';
@@ -42,44 +45,82 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const login = mountLoginFictional(loginEl, { setKeyHandler });
 
-    function showBoot() {
+    function showCampaignSelect() {
+        abortCurrentTyping();
         terminalEl.style.display = 'none';
         loginEl.style.display = 'none';
-        bootEl.style.display = 'flex';
-        mountBoot(bootEl, { onTapeSelected: handleTapeSelected, setKeyHandler });
+        bootEl.style.display = 'none';
+        campaignSelectEl.style.display = 'flex';
+        mountCampaignSelect(campaignSelectEl, { onCampaignSelected, setKeyHandler });
     }
 
-    async function handleTapeSelected(filename) {
-        // Feedback visivo
+    function showTerminalList() {
+        campaignSelectEl.style.display = 'none';
+        loginEl.style.display = 'none';
+        terminalEl.style.display = 'none';
+        bootEl.style.display = 'flex';
+        mountTerminalList(bootEl, {
+            campaignId: currentCampaign.id,
+            onTerminalSelected: handleTerminalSelected,
+            onTerminalDataLoaded: playTerminalData,
+            onBack: showCampaignSelect,
+            setKeyHandler,
+        });
+    }
+
+    function onCampaignSelected(campaign) {
+        currentCampaign = campaign;
+        showTerminalList();
+    }
+
+    async function handleTerminalSelected(terminalId) {
+        try {
+            const rawData = await apiGet('/terminals/' + encodeURIComponent(terminalId) + '/load');
+            playTerminalData(rawData);
+        } catch (error) {
+            abortCurrentTyping();
+            bootEl.innerHTML = `<h2 style="color:red">ERRORE LETTURA</h2><p>${error.message}</p>`;
+            const backBtn = document.createElement('button');
+            backBtn.className = 'choice-btn';
+            backBtn.textContent = '[ Torna al menu ]';
+            backBtn.onclick = showTerminalList;
+            bootEl.appendChild(backBtn);
+            setKeyHandler(makeNavHandler([backBtn]));
+            backBtn.focus();
+        }
+    }
+
+    function playTerminalData(rawData) {
         bootEl.innerHTML = '<p>ESTRAZIONE DATI IN CORSO...</p><span class="cursor">_</span>';
+        bootEl.style.display = 'flex';
         dataTerminalSound();
 
         try {
-            const res = await fetch('dati/' + filename);
-            if (!res.ok) throw new Error("File corrotto o mancante");
-            const data = await res.json();
+            const nodes = rawData.content.nodes;
+            const globalLogin = rawData.content.login;
 
-            if (!data['start']) throw new Error("Nodo 'start' mancante");
+            if (!nodes['start']) throw new Error("Nodo 'start' mancante");
 
-            terminal.loadTapeData(data);
+            terminal.loadTapeData(nodes);
 
-            // Finto tempo di caricamento (1.5 secondi) per immersione
+            // Artificial 1.5s delay for immersion
             setTimeout(() => {
-                if (data.login) {
-                    const loggedUser = getLoggedInUser(data.login);
+                // login-fictional compares credentials in-JS; if the server has already stripped
+                // passwords from the payload the login screen will reject every attempt until
+                // Phase 5 ships server-side fictional login.
+                if (globalLogin && globalLogin.users && globalLogin.users.length > 0) {
+                    const loggedUser = getLoggedInUser(globalLogin);
                     if (!loggedUser) {
                         loginEl.style.display = 'flex';
                         bootEl.style.display = 'none';
-                        login.showLogin(data.login, (username) => {
+                        login.showLogin(globalLogin, (username) => {
                             loginEl.style.display = 'none';
-                            bootEl.style.display = 'none';
                             terminalEl.style.display = 'block';
                             terminal.showAlreadyLoggedIn(username, () => terminal.loadNode('start'));
                         }, () => {
-                            // Back from root login: return to boot
                             loginEl.style.display = 'none';
                             abortCurrentTyping();
-                            showBoot();
+                            showTerminalList();
                         });
                         return;
                     }
@@ -95,7 +136,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const backBtn = document.createElement('button');
             backBtn.className = 'choice-btn';
             backBtn.textContent = '[ Torna al menu ]';
-            backBtn.onclick = showBoot;
+            backBtn.onclick = showTerminalList;
             bootEl.appendChild(backBtn);
             setKeyHandler(makeNavHandler([backBtn]));
             backBtn.focus();
@@ -103,7 +144,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     // Boot on load
-    showBoot();
+    showCampaignSelect();
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {

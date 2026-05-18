@@ -1,62 +1,50 @@
-## ADDED Requirements
+### Requirement: Secret-name input on the terminal-list screen
+The terminal-list screen (mounted from a selected campaign) SHALL include a text input field and a submit mechanism (Enter key or a button labelled `[ CARICA ]`) positioned below the visible terminal list. The input SHALL be labelled or accompanied by the placeholder text `INSERISCI NOME ARCHIVIO`. The input SHALL be present regardless of whether any hidden terminals exist on the server (its presence does not reveal whether hidden terminals exist).
 
-### Requirement: Public flag in manifest schema
-The manifest schema SHALL support an optional `"public": true` field on any entry object. Only entries with `"public": true` SHALL appear in the boot-screen button list. Entries without a `public` field, or with `"public": false`, SHALL be hidden by default and excluded from the button list.
+#### Scenario: Input rendered on the terminal-list screen
+- **WHEN** the terminal-list screen successfully loads the list of visible terminals for a campaign
+- **THEN** a text input with placeholder `INSERISCI NOME ARCHIVIO` and a `[ CARICA ]` button SHALL appear below the terminal-selection buttons
 
-#### Scenario: Non-public entry absent from boot-screen list
-- **WHEN** `initBoot` renders the file-selection buttons
-- **THEN** any manifest entry without `"public": true` SHALL NOT produce a visible button on the boot screen
+#### Scenario: Input present when the visible list is empty
+- **WHEN** `GET /campaigns/:id/terminals` returns an empty list
+- **THEN** the secret-name input SHALL still be rendered
 
-#### Scenario: Public entry visible in boot-screen list
-- **WHEN** `initBoot` renders the file-selection buttons
-- **THEN** manifest entries with `"public": true` SHALL produce visible buttons
+### Requirement: Hidden terminal lookup via server by-meta endpoint
+When the player submits the secret-name input, the engine SHALL trim the input value and, if non-empty, issue `GET /campaigns/<campaignId>/terminals/by-meta/<value>` through the API client wrapper, where `<campaignId>` is the id of the currently-selected campaign. The client SHALL NOT consult any local list of hidden terminals; the lookup is server-mediated only.
 
-#### Scenario: Manifest with no public entries renders empty button list
-- **WHEN** the manifest contains no entries with `"public": true`
-- **THEN** `initBoot` SHALL render no file-selection buttons (all entries are hidden by default)
+- On a successful (2xx) response, the server SHALL return the same playback payload that `GET /terminals/<terminalId>/load` returns (`{ content: { nodes, login, meta, state }, localState, globalState }`). The engine SHALL feed this payload directly into the normal loading path (typewriter intro, optional fictional-login gate, then play) WITHOUT issuing a second `GET /terminals/<terminalId>/load` request.
+- On a 404 response, the engine SHALL display the error message `ARCHIVIO NON TROVATO` near the input and leave the terminal-list screen otherwise unchanged.
+- On any other error (network failure, 5xx, parse error, 401/403), the engine SHALL also display `ARCHIVIO NON TROVATO` rather than a server-specific message, so that authorization-related failures do not leak the existence of a terminal.
 
----
+The client SHALL pass the input value to the URL with appropriate URL-encoding (e.g. via `encodeURIComponent`). Case normalization of the submitted value is a server concern; the client SHALL submit the trimmed value as typed.
 
-### Requirement: Secret-name input on boot screen
-The boot screen rendered by `initBoot` SHALL include a text input field and a submit mechanism (Enter key or a button labelled `[ CARICA ]`) positioned below the visible file list. The input SHALL be labelled or accompanied by the placeholder text `INSERISCI NOME ARCHIVIO`.
+#### Scenario: Correct hidden meta id entered
+- **WHEN** the player types a valid hidden terminal meta id and submits
+- **THEN** the engine SHALL issue `GET /campaigns/<campaignId>/terminals/by-meta/<value>`
+- **THEN** on a 2xx response, the engine SHALL hand the returned payload (same shape as `GET /terminals/<terminalId>/load`) directly to the loader and navigate normally, with no additional load request
 
-#### Scenario: Input rendered on boot screen
-- **WHEN** `initBoot` successfully loads the manifest (with or without hidden entries)
-- **THEN** a text input with placeholder `INSERISCI NOME ARCHIVIO` and a `[ CARICA ]` button SHALL appear below the file-selection buttons
-
-#### Scenario: Input present when no hidden entries exist
-- **WHEN** the manifest contains no hidden entries
-- **THEN** the secret-name input SHALL still be rendered (its presence does not reveal whether hidden entries exist)
-
----
-
-### Requirement: Hidden terminal lookup on submission
-When the player submits the secret-name input, the engine SHALL search all non-public manifest entries (entries without `"public": true`) for one whose `id` matches the trimmed input value in a case-insensitive comparison. If a matching non-public entry is found, the engine SHALL load it via `loadServerFile`. If no match is found, the engine SHALL display an error message.
-
-#### Scenario: Correct hidden id entered (any casing)
-- **WHEN** the player types the `id` of a non-public manifest entry (in any combination of upper and lower case) and submits
-- **THEN** the engine SHALL call `loadServerFile` with that entry's `file` value
-- **THEN** the terminal SHALL load and navigate normally
-
-#### Scenario: Incorrect or unknown id entered
-- **WHEN** the player submits a value that does not exactly match any non-public entry's `id`
+#### Scenario: Unknown meta id entered
+- **WHEN** the player submits a value for which `GET /campaigns/<campaignId>/terminals/by-meta/<value>` returns 404
 - **THEN** the engine SHALL display the message `ARCHIVIO NON TROVATO` near the input
-- **THEN** the file-selection button list SHALL remain visible and unchanged
-
-#### Scenario: Public entry id entered in secret field
-- **WHEN** the player submits the `id` of a public (visible) entry
-- **THEN** the engine SHALL display `ARCHIVIO NON TROVATO` (the secret field only loads non-public entries)
+- **THEN** the terminal-selection button list SHALL remain visible and unchanged
 
 #### Scenario: Empty input submitted
 - **WHEN** the player submits the input with no text (or only whitespace)
-- **THEN** the engine SHALL display `ARCHIVIO NON TROVATO` and SHALL NOT attempt to load any file
+- **THEN** the engine SHALL display `ARCHIVIO NON TROVATO`
+- **THEN** the engine SHALL NOT issue any HTTP request
 
----
+#### Scenario: Server error does not leak existence
+- **WHEN** `GET /campaigns/<campaignId>/terminals/by-meta/<value>` returns 401, 403, or 5xx, or the request fails at the network layer
+- **THEN** the engine SHALL display `ARCHIVIO NON TROVATO` (the same message shown for 404)
+
+#### Scenario: Visible terminal meta id entered in secret field is not a special case
+- **WHEN** the player submits the meta id of a visible terminal in the secret field
+- **THEN** the engine SHALL issue `GET /campaigns/<campaignId>/terminals/by-meta/<value>` and load the terminal on 2xx, identical to clicking the visible button (the client makes no client-side distinction; the server returns the terminal because the caller is allowed to see it)
 
 ### Requirement: Error message cleared on next attempt
-The `ARCHIVIO NON TROVATO` error message SHALL be cleared (hidden) each time the player submits a new value via the secret-name input, before the new lookup is performed.
+The `ARCHIVIO NON TROVATO` error message SHALL be cleared (hidden) each time the player submits a new value via the secret-name input, before the new lookup is issued.
 
 #### Scenario: Error clears on resubmit
 - **WHEN** the player has seen `ARCHIVIO NON TROVATO` and then submits a new value
 - **THEN** the error message SHALL be hidden before the new lookup runs
-- **THEN** if the new value is also wrong, the error message SHALL appear again
+- **THEN** if the new value also fails (404 or any other error per the lookup requirement), the error message SHALL appear again

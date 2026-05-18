@@ -4,7 +4,9 @@
       "Skill(opsx:propose)",
       "Skill(opsx:propose:*)",
       "Bash(New-Item -ItemType Directory -Force \"src/api\", \"src/state\", \"src/engine\", \"src/screens\", \"src/styles\")",
-      "Bash(Write-Host \"dirs created\")"
+      "Bash(Write-Host \"dirs created\")",
+      "Bash(powershell -Command \"Get-Content 'reference/Swagger API.html' -Raw | Select-String '\\(?:\\\\\"name\\\\\"|\\\\\"nome\\\\\"|\\\\\"id\\\\\"\\)' -AllMatches | Select-Object -First 5\")",
+      "Bash(node -e ' *)"
     ]
   }
 }

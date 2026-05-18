@@ -19,13 +19,14 @@
             z-index: 2; background-size: 100% 4px, 6px 100%; pointer-events: none;
         }
 
-        #boot-screen {
+        #boot-screen, #campaign-select-screen {
             position: absolute; top: 0; left: 0; width: 100%; height: 100%;
             background-color: var(--terminal-bg); z-index: 10;
             display: flex; flex-direction: column; justify-content: center; align-items: center;
             text-align: center;
             padding: env(safe-area-inset-top) max(1rem, env(safe-area-inset-right)) env(safe-area-inset-bottom) max(1rem, env(safe-area-inset-left));
             box-sizing: border-box;
+            overflow-y: auto;
         }
 
         #terminal-container {
@@ -76,7 +77,7 @@
             background: transparent; color: var(--terminal-green);
             border: 1px solid var(--terminal-green); font-family: inherit;
             font-size: 1rem; padding: 0.4rem;
-            text-shadow: 0 0 5px var(--terminal-green); margin-top: 1rem;
+            text-shadow: 0 0 5px var(--terminal-green); margin-top: 1rem; margin-bottom: 0.15rem;
         }
         #login-screen select option { background: var(--terminal-bg); }
         #login-error { color: red; display: none; margin: 0; }

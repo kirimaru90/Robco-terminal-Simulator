@@ -1,7 +1,7 @@
 // Bump this constant whenever any file in SHELL_URLS changes content.
 // The new version's activate handler deletes prior caches;
 // the next navigation gets fresh shell.
-const CACHE_VERSION = 'robco-v2';
+const CACHE_VERSION = 'robco-v6';
 
 const MARKED_CDN = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
 
@@ -18,15 +18,17 @@ const SHELL_URLS = [
   './suoni/old-typing.mp3',
   './suoni/selection.mp3',
   './suoni/typing.mp3',
-  './dati/manifest.json',
   './src/main.js',
+  './src/api/config.js',
+  './src/api/client.js',
   './src/engine/typewriter.js',
   './src/engine/sounds.js',
   './src/engine/keynav.js',
   './src/engine/back-history.js',
   './src/engine/hidden-tape.js',
   './src/engine/login-fictional.js',
-  './src/screens/boot.js',
+  './src/screens/campaign-select.js',
+  './src/screens/terminal-list.js',
   './src/screens/terminal.js',
   './src/screens/login-fictional.js',
   './src/styles/terminal.css',
@@ -60,16 +62,6 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-async function staleWhileRevalidate(request) {
-  const cache = await caches.open(CACHE_VERSION);
-  const cached = await cache.match(request);
-  const networkPromise = fetch(request).then((response) => {
-    if (response.ok) cache.put(request, response.clone());
-    return response;
-  }).catch(() => null);
-  return cached || await networkPromise;
-}
-
 async function cacheFirstWithOfflineFallback(request) {
   const cache = await caches.open(CACHE_VERSION);
   const cached = await cache.match(request);
@@ -91,8 +83,6 @@ async function cacheFirstWithOfflineFallback(request) {
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
-  const isContent = url.origin === self.location.origin && url.pathname.startsWith('/dati/');
-  event.respondWith(
-    isContent ? staleWhileRevalidate(event.request) : cacheFirstWithOfflineFallback(event.request)
-  );
+  if (url.origin !== self.location.origin) return;
+  event.respondWith(cacheFirstWithOfflineFallback(event.request));
 });
