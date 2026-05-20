@@ -25,7 +25,7 @@ How the phases relate to `openspec/specs/`. **NEW** = new capability spec; **UPD
 |-------|-------------------------------------------|--------------------------------------------|
 | 0     | —                                         | — (pure refactor, no behavior change)      |
 | 1     | `api-client`, `campaign-selection`        | `hidden-terminal-access` (server-mediated) |
-| 2     | `state-store`, `conditional-variants`, `state-mutations` | —                           |
+| 2     | `state-store`, `conditional-variants`, `state-mutations` | `hidden-terminal-access` (endpoint rename + MetaDto reshape) |
 | 3     | `input-components`                        | —                                          |
 | 4     | `real-user-auth`                          | —                                          |
 | 5     | —                                         | `login-access-control` (server-side)       |
@@ -75,14 +75,14 @@ Existing specs untouched by this rework: `fast-replay-typing`, `file-error-back-
 
 **Goal**: the terminal becomes state-aware. Conditional content, mutations on node entry, mutations on choice selection.
 
-- [ ] `src/state/store.js`: in-memory snapshot of `{ local, global }` for the active terminal session.
-- [ ] `src/state/conditions.js`: evaluator for the structured condition grammar (`and`, `or`, `not`, leaf predicates `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`in`).
-- [ ] `src/engine/node-resolver.js`: picks the first matching variant (or `default`), emits `on_enter` mutations, applies `choice.set` mutations on selection.
-- [ ] Mutation request: `POST /terminals/:id/state/mutate` and `POST /campaigns/:id/state/mutate` per scope.
-- [ ] Multi-mutation requests are atomic per the architecture doc.
-- [ ] Server rejection of a mutation triggers a state refetch and re-render of the current node (per doc).
-- [ ] Old holotapes (no `state` block) play with an empty snapshot; no API state calls for them.
-- [ ] New OpenSpec specs: `state-store`, `conditional-variants`, `state-mutations`.
+- [x] `src/state/store.js`: in-memory snapshot of `{ local, global }` for the active terminal session.
+- [x] `src/state/conditions.js`: evaluator for the structured condition grammar (`and`, `or`, `not`, leaf predicates `eq`/`neq`/`gt`/`gte`/`lt`/`lte`/`in`).
+- [x] `src/engine/node-resolver.js`: picks the first matching variant (or `default`), emits `on_enter` mutations, applies `choice.set` mutations on selection.
+- [x] Mutation request: `POST /terminals/:id/state/mutate` and `POST /campaigns/:id/state/mutate` per scope.
+- [x] Multi-mutation requests are atomic per the architecture doc.
+- [x] Server rejection of a mutation triggers a state refetch and re-render of the current node (per doc).
+- [x] Old holotapes (no `state` block) play with an empty snapshot; no API state calls for them.
+- [x] New OpenSpec specs: `state-store`, `conditional-variants`, `state-mutations`.
 
 **Done when**: a test holotape exercising local + global state, variants, `on_enter`, and `choice.set` plays correctly and the mutations are observable in the API.
 

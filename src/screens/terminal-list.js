@@ -75,13 +75,13 @@ export async function mountTerminalList(rootEl, { campaignId, onTerminalSelected
             return;
         }
         try {
-            // by-meta returns the same playback shape as /terminals/{id}/load, so we
+            // by-hidden-id returns the same playback shape as /terminals/{id}/load, so we
             // hand the data straight to the loader without a second round-trip. Any
             // error (404, auth, network, parse) maps to ARCHIVIO NON TROVATO so
             // authorization failures don't leak terminal existence.
             const rawData = await apiGet(
                 '/campaigns/' + encodeURIComponent(campaignId) +
-                '/terminals/by-meta/' + encodeURIComponent(value)
+                '/terminals/by-hidden-id/' + encodeURIComponent(value)
             );
             onTerminalDataLoaded(rawData);
         } catch (_) {

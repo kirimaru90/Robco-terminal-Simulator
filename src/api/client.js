@@ -29,3 +29,27 @@ export async function apiGet(path) {
         throw new ApiError('parse', path);
     }
 }
+
+export async function apiPost(path, body) {
+    const url = API_BASE_URL ? new URL(path, API_BASE_URL).href : path;
+    let response;
+    try {
+        response = await fetch(url, {
+            method: 'POST',
+            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+        });
+    } catch (_) {
+        throw new ApiError('network', path);
+    }
+    if (!response.ok) {
+        let respBody;
+        try { respBody = await response.json(); } catch (_) { respBody = await response.text().catch(() => null); }
+        throw new ApiError('http', path, { status: response.status, body: respBody });
+    }
+    try {
+        return await response.json();
+    } catch (_) {
+        throw new ApiError('parse', path);
+    }
+}

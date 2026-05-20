@@ -51,15 +51,37 @@ The store SHALL expose synchronous accessors: `getLocal(name)`, `getGlobal(name)
 - **WHEN** a caller invokes `const s = getSnapshot()` then sets `s.local.hp = 999`
 - **THEN** a subsequent `getLocal('hp')` SHALL return the original value, not `999`
 
-### Requirement: Async refresh re-fetches snapshot from the server
-The store SHALL expose `async refresh(terminalId, campaignId)` that re-fetches the current `{ localState, globalState }` from the server and replaces the store's contents on success. On failure the store SHALL retain its previous contents and the rejection SHALL propagate to the caller. The exact endpoint used for the refresh is defined by the `state-mutations` capability.
+### Requirement: Scope-replacing apply for mutate responses
+The store SHALL expose `applyScope(scope, flatState)` where `scope` is the string `'local'` or `'global'` and `flatState` is the flat `{ varName: value }` map returned in the `state` field of a `POST .../state/mutate` response. The call SHALL replace the named scope's contents wholesale (callers SHALL NOT need to diff). Any prior keys in that scope not present in `flatState` SHALL be dropped. The other scope SHALL be untouched. A nullish `flatState` SHALL be treated as an empty object. An unknown scope SHALL throw.
 
-#### Scenario: Successful refresh replaces the snapshot
-- **WHEN** the store contains `local.hp = 10` and the refresh response returns `localState: { hp: 4 }`
-- **THEN** after the refresh resolves, `getLocal('hp')` SHALL return `4`
+#### Scenario: applyScope('local', …) replaces local only
+- **WHEN** the store contains `{ local: { hp: 10, mp: 3 }, global: { karma: 0 } }` and a caller invokes `applyScope('local', { hp: 4 })`
+- **THEN** `getLocal('hp')` SHALL return `4`
+- **THEN** `getLocal('mp')` SHALL return `undefined`
+- **THEN** `getGlobal('karma')` SHALL return `0`
+
+#### Scenario: applyScope with nullish payload empties the scope
+- **WHEN** a caller invokes `applyScope('global', null)`
+- **THEN** the store's global scope SHALL be an empty object
+
+#### Scenario: Unknown scope throws
+- **WHEN** a caller invokes `applyScope('session', { foo: 1 })`
+- **THEN** the call SHALL throw
+
+### Requirement: Async refresh re-fetches a single scope from the dedicated state endpoint
+The store SHALL expose `async refreshScope(scope, id)` that re-fetches the flat state map for one scope by issuing `GET /terminals/:id/state` (`scope === 'local'`) or `GET /campaigns/:id/state` (`scope === 'global'`) and replaces that scope's contents on success. The other scope SHALL be untouched. On failure the store SHALL retain its previous contents for the affected scope and the rejection SHALL propagate to the caller.
+
+#### Scenario: refreshScope('local', terminalId) reads the local state endpoint
+- **WHEN** `refreshScope('local', 'T1')` runs and `GET /terminals/T1/state` resolves with `{ hp: 4 }`
+- **THEN** the store's local scope SHALL be `{ hp: 4 }` after the refresh
+- **THEN** the store SHALL NOT issue `GET /campaigns/:id/state` or `GET /terminals/:id/load`
+
+#### Scenario: refreshScope('global', campaignId) reads the campaign state endpoint
+- **WHEN** `refreshScope('global', 'C1')` runs and `GET /campaigns/C1/state` resolves with `{ karma: 2 }`
+- **THEN** the store's global scope SHALL be `{ karma: 2 }` after the refresh
 
 #### Scenario: Failed refresh preserves previous snapshot
-- **WHEN** the store contains `local.hp = 10` and the refresh request rejects (network or http error)
+- **WHEN** the store contains `local.hp = 10` and `refreshScope('local', 'T1')` rejects (network or http error)
 - **THEN** `getLocal('hp')` SHALL still return `10`
 - **THEN** the rejection SHALL propagate to the caller
 

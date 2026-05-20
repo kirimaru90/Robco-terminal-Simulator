@@ -8,10 +8,16 @@ import {
 import { typingSound, clickSound, selectionSound } from '../engine/sounds.js';
 import { pushHistory, popHistory, peekHistory, getHistoryLength, clearHistory } from '../engine/back-history.js';
 import { getLoggedInUser } from '../engine/login-fictional.js';
+import { getSnapshot } from '../state/store.js';
+import { resolveNode, dispatchOnEnter, dispatchChoiceSet, RERENDER_REQUIRED, INLINE_ERROR } from '../engine/node-resolver.js';
 
 export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, onRequestLogin, setKeyHandler }) {
     let terminalData = {};
     let seenNodes = new Set();
+    let currentTerminalId = null;
+    let currentCampaignId = null;
+    let currentNodeId = null;
+    let pendingStateError = false;
 
     function addBtnSounds(btn) {
         btn.addEventListener('mouseenter', selectionSound);
@@ -32,22 +38,36 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         }, speed);
     }
 
-    function renderNode(nodeId, node) {
+    function renderNode(nodeId, view) {
+        pendingStateError = false;
         choicesEl.style.display = 'none';
         choicesEl.innerHTML = '';
         const speed = seenNodes.has(nodeId) ? ENGINE_CONFIG.typingSpeed * 0.25 : ENGINE_CONFIG.typingSpeed;
         seenNodes.add(nodeId);
-        const htmlContent = marked.parse(node.text || '');
+        const htmlContent = marked.parse(view.text || '');
         if (htmlContent.trim()) typingSound.start();
         typeWriterHTML(htmlContent, contentEl, () => {
             typingSound.stop();
-            showChoices(node.choices);
+            showChoices(view.choices);
         }, speed);
     }
 
-    function loadNode(nodeId, isBack = false) {
+    function showInlineStateError() {
+        if (choicesEl.style.display === 'block') {
+            const errEl = document.createElement('p');
+            errEl.className = 'state-error';
+            errEl.textContent = 'ERRORE STATO: comunicazione col server non riuscita.';
+            choicesEl.insertBefore(errEl, choicesEl.firstChild);
+        } else {
+            pendingStateError = true;
+        }
+    }
+
+    async function loadNode(nodeId, isBack = false) {
         const node = terminalData[nodeId];
         if (!node) return;
+
+        currentNodeId = nodeId;
 
         const loginBlock = getLoginForNode(nodeId);
         if (loginBlock) {
@@ -55,7 +75,10 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
             if (!loggedUser) {
                 onRequestLogin(loginBlock, (username) => {
                     if (!isBack) pushHistory(nodeId);
-                    showAlreadyLoggedIn(username, () => renderNode(nodeId, node));
+                    showAlreadyLoggedIn(username, () => {
+                        const view = resolveNode(node, getSnapshot());
+                        renderNode(nodeId, view);
+                    });
                 }, () => {
                     popHistory();
                     const prev = peekHistory();
@@ -69,12 +92,25 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
                 return;
             }
             if (!isBack) pushHistory(nodeId);
-            showAlreadyLoggedIn(loggedUser, () => renderNode(nodeId, node));
+            showAlreadyLoggedIn(loggedUser, () => {
+                const view = resolveNode(node, getSnapshot());
+                renderNode(nodeId, view);
+            });
             return;
         }
 
         if (!isBack) pushHistory(nodeId);
-        renderNode(nodeId, node);
+        const view = resolveNode(node, getSnapshot());
+        renderNode(nodeId, view);
+
+        const result = await dispatchOnEnter(node, currentTerminalId, currentCampaignId);
+        if (result === RERENDER_REQUIRED) {
+            abortCurrentTyping();
+            const freshView = resolveNode(terminalData[nodeId], getSnapshot());
+            renderNode(nodeId, freshView);
+        } else if (result === INLINE_ERROR) {
+            showInlineStateError();
+        }
     }
 
     function goBack() {
@@ -97,12 +133,31 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
 
     function showChoices(choices) {
         choicesEl.innerHTML = '';
+        if (pendingStateError) {
+            const errEl = document.createElement('p');
+            errEl.className = 'state-error';
+            errEl.textContent = 'ERRORE STATO: comunicazione col server non riuscita.';
+            choicesEl.appendChild(errEl);
+            pendingStateError = false;
+        }
         if (choices && choices.length > 0) {
             choices.forEach(choice => {
                 const btn = document.createElement('button');
                 btn.className = 'choice-btn';
                 btn.textContent = choice.label;
-                btn.onclick = () => loadNode(choice.target);
+                btn.onclick = async () => {
+                    const setPromise = dispatchChoiceSet(choice, currentTerminalId, currentCampaignId);
+                    loadNode(choice.target);
+                    const result = await setPromise;
+                    if (result === RERENDER_REQUIRED) {
+                        abortCurrentTyping();
+                        const nodeId = currentNodeId;
+                        const freshView = resolveNode(terminalData[nodeId], getSnapshot());
+                        renderNode(nodeId, freshView);
+                    } else if (result === INLINE_ERROR) {
+                        showInlineStateError();
+                    }
+                };
                 addBtnSounds(btn);
                 choicesEl.appendChild(btn);
             });
@@ -167,8 +222,11 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         }
     }
 
-    function loadTapeData(data) {
+    function loadTapeData(data, terminalId, campaignId) {
         terminalData = data;
+        currentTerminalId = terminalId;
+        currentCampaignId = campaignId;
+        currentNodeId = null;
         seenNodes = new Set();
         clearHistory();
     }

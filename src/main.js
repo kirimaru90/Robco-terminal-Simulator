@@ -7,6 +7,7 @@ import { mountCampaignSelect } from './screens/campaign-select.js';
 import { mountTerminalList } from './screens/terminal-list.js';
 import { mountTerminal } from './screens/terminal.js';
 import { mountLoginFictional } from './screens/login-fictional.js';
+import * as store from './state/store.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const campaignSelectEl = document.getElementById('campaign-select-screen');
@@ -46,6 +47,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const login = mountLoginFictional(loginEl, { setKeyHandler });
 
     function showCampaignSelect() {
+        store.clear();
         abortCurrentTyping();
         terminalEl.style.display = 'none';
         loginEl.style.display = 'none';
@@ -55,6 +57,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     function showTerminalList() {
+        store.clear();
         campaignSelectEl.style.display = 'none';
         loginEl.style.display = 'none';
         terminalEl.style.display = 'none';
@@ -98,10 +101,12 @@ document.addEventListener('DOMContentLoaded', () => {
         try {
             const nodes = rawData.content.nodes;
             const globalLogin = rawData.content.login;
+            const terminalId = rawData.content.meta.id;
 
             if (!nodes['start']) throw new Error("Nodo 'start' mancante");
 
-            terminal.loadTapeData(nodes);
+            store.seed({ localState: rawData.localState, globalState: rawData.globalState });
+            terminal.loadTapeData(nodes, terminalId, currentCampaign.id);
 
             // Artificial 1.5s delay for immersion
             setTimeout(() => {
