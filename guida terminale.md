@@ -200,3 +200,83 @@ JSON
 5.5 Backward compatibility
 Gli olonastri senza blocco "state" e senza "variants"/"on_enter"/"set" continuano a funzionare
 esattamente come prima. Nessuna richiesta di stato viene inviata al server durante la sessione.
+
+---
+
+6. COMPONENTI DI INPUT (Phase 3 — Nodi con campo testuale)
+Il sistema supporta nodi con un campo di testo libero (input component). Anziché mostrare pulsanti
+di scelta, il nodo mostra un campo di inserimento testo in stile CRT: il giocatore digita un valore,
+preme Invio (o il pulsante [ INVIA ]), e il motore scrive il valore in una variabile di stato, poi
+naviga verso un nodo in base a condizioni valutate sul valore appena scritto.
+
+6.1 Dichiarazione di un input component
+Si aggiunge un array "components" al nodo. Ogni voce con "type": "input" descrive un campo testuale.
+Un nodo può avere al massimo un input component. Se il nodo dichiara anche "choices", i pulsanti di
+scelta vengono ignorati quando è presente l'input component.
+
+Forma base:
+
+JSON
+"id-nodo": {
+  "text": "Testo visualizzato prima del campo.",
+  "components": [
+    {
+      "type": "input",
+      "placeholder": "Testo segnaposto nel campo",
+      "target": "local.nome_variabile",
+      "branches": [
+        { "condition": { "var": "local.nome_variabile", "op": "eq", "value": "valore_atteso" }, "target": "nodo-ok" },
+        { "default": true, "target": "nodo-fallback" }
+      ]
+    }
+  ]
+}
+
+Campi obbligatori dell'input component:
+- "type": "input"          — discriminatore, valore fisso.
+- "placeholder": "..."     — testo segnaposto nel campo (in italiano).
+- "target": "local.X"     — variabile di stato in cui scrivere il valore. DEVE essere dichiarata
+                             nel blocco "state" dell'olonastro. Può essere "local.*" o "global.*".
+- "branches": [...]        — lista ordinata di rami di navigazione (vedi 6.2).
+
+6.2 Rami di navigazione (branches)
+Dopo che il server ha accettato la mutazione (2xx), il motore valuta i rami in ordine:
+- La prima voce con "condition" vera determina il nodo di destinazione.
+- La voce con "default": true è il fallback se nessuna condizione è vera.
+- Se non esiste nessun ramo valido e nessun default, il motore mostra un errore inline e non naviga.
+
+La grammatica delle condizioni è identica a quella usata per le varianti (§5.2):
+foglie { "var", "op", "value" } e combinatori "and"/"or"/"not".
+
+Esempio tipico — codice di accesso:
+
+JSON
+"branches": [
+  { "condition": { "var": "local.codice", "op": "eq", "value": "58874645" }, "target": "accesso-ok" },
+  { "default": true, "target": "accesso-negato" }
+]
+
+6.3 Semantica del valore inviato
+Il valore è sempre inviato come stringa grezza (nessun trim, nessuna conversione numerica).
+Il server valida il tipo contro la variabile dichiarata nel blocco "state":
+- Variabile "type": "string" — accetta qualsiasi valore non vuoto.
+- Variabile "type": "enum"   — accetta solo i valori dichiarati nell'enum; un valore fuori lista
+                               produce un 4xx (il nodo viene ri-renderizzato con il campo vuoto).
+- Variabile "type": "number" — NON supportata da input component in Phase 3; il server risponde
+                               con 4xx e il nodo viene ri-renderizzato.
+
+Un campo vuoto non invia nessuna richiesta al server e non naviga da nessuna parte.
+
+6.4 Gestione degli errori
+- Rifiuto 4xx (es. valore fuori enum): il sistema riaggiorna lo stato e ri-mostra il nodo con il
+  campo vuoto. Il valore digitato viene perso perché era semanticamente errato.
+- Errore di rete o 5xx: appare un messaggio "ERRORE STATO" sopra il campo. Il valore digitato
+  rimane nel campo così il giocatore può riprovare senza riscrivere.
+- Nessun ramo valido (bug dell'olonastro): appare un messaggio "ERRORE LOGICA" e il campo rimane
+  montato senza navigare.
+
+6.5 Tastiera e navigazione
+- Il campo riceve il focus automaticamente dopo il completamento dell'animazione di testo.
+- Invio nel campo = invio del valore.
+- ArrowDown / ArrowUp = sposta il focus tra [campo, [ INVIA ], torna/disconnetti].
+- Escape = torna al nodo precedente (se c'è storico) oppure disconnette il terminale.

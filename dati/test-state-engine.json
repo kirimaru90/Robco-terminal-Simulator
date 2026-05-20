@@ -7,7 +7,8 @@
     "state": {
       "local": {
         "visitato": { "type": "bool", "default": false },
-        "contatore": { "type": "number", "default": 0 }
+        "contatore": { "type": "number", "default": 0 },
+        "entered_code": { "type": "string", "default": "" }
       },
       "global": {
         "karma": { "type": "number", "default": 0 }
@@ -47,6 +48,10 @@
           {
             "label": "Solo naviga (nessun set)",
             "target": "nessun_set"
+          },
+          {
+            "label": "Test input component (codice accesso)",
+            "target": "code-entry"
           }
         ]
       },
@@ -57,9 +62,33 @@
       "nessun_set": {
         "text": "## NAVIGAZIONE SEMPLICE\n\nNessuna mutazione di scelta. Solo on_enter del nodo corrente (se presente).",
         "choices": []
+      },
+      "code-entry": {
+        "text": "## TEST INPUT COMPONENT\n\nInserire il codice di accesso: `58874645`\n\nLa variante corretta naviga a `code-accepted`, qualsiasi altro valore a `code-rejected`.",
+        "components": [
+          {
+            "type": "input",
+            "placeholder": "CODICE DI ACCESSO",
+            "target": "local.entered_code",
+            "branches": [
+              { "condition": { "var": "local.entered_code", "op": "eq", "value": "58874645" }, "target": "code-accepted" },
+              { "default": true, "target": "code-rejected" }
+            ]
+          }
+        ]
+      },
+      "code-accepted": {
+        "text": "## ACCESSO CONSENTITO\n\nCodice corretto. Benvenuto, operatore.\n\n[BRANCH: condition match → code-accepted]",
+        "choices": []
+      },
+      "code-rejected": {
+        "text": "## ACCESSO NEGATO\n\nCodice errato. Riprova.\n\n[BRANCH: default → code-rejected]",
+        "choices": [
+          { "label": "Riprova", "target": "code-entry" }
+        ]
       }
     }
   },
-  "localState":  { "visitato": false, "contatore": 0 },
+  "localState":  { "visitato": false, "contatore": 0, "entered_code": "" },
   "globalState": { "karma": 0 }
 }

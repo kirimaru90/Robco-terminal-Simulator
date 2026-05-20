@@ -13,6 +13,7 @@ export function resolveNode(node, snapshot) {
                 return {
                     text: variant.text !== undefined ? variant.text : node.text,
                     choices: variant.choices !== undefined ? variant.choices : node.choices,
+                    components: node.components,
                 };
             }
         }
@@ -21,10 +22,11 @@ export function resolveNode(node, snapshot) {
             return {
                 text: defaultVariant.text !== undefined ? defaultVariant.text : node.text,
                 choices: defaultVariant.choices !== undefined ? defaultVariant.choices : node.choices,
+                components: node.components,
             };
         }
     }
-    return { text: node.text, choices: node.choices };
+    return { text: node.text, choices: node.choices, components: node.components };
 }
 
 async function handleScopeError(error, scope, id) {
@@ -91,3 +93,5 @@ export async function dispatchChoiceSet(choice, terminalId, campaignId) {
     if (mutations.length === 0) return null;
     return dispatch(mutations, terminalId, campaignId);
 }
+
+export const dispatchMutations = dispatch;

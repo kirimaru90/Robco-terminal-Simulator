@@ -10,6 +10,7 @@ import { pushHistory, popHistory, peekHistory, getHistoryLength, clearHistory } 
 import { getLoggedInUser } from '../engine/login-fictional.js';
 import { getSnapshot } from '../state/store.js';
 import { resolveNode, dispatchOnEnter, dispatchChoiceSet, RERENDER_REQUIRED, INLINE_ERROR } from '../engine/node-resolver.js';
+import { mountInputComponent } from '../engine/components/input.js';
 
 export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, onRequestLogin, setKeyHandler }) {
     let terminalData = {};
@@ -38,6 +39,39 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         }, speed);
     }
 
+    function pickInputComponent(view) {
+        const components = view.components;
+        if (!components) return null;
+        return components.find(c => c.type === 'input') || null;
+    }
+
+    function appendSystemButtons(choicesEl) {
+        const sysBtns = [];
+        if (getHistoryLength() > 1) {
+            const backBtn = document.createElement('button');
+            backBtn.className = 'choice-btn';
+            backBtn.textContent = '[ Torna al menu precedente ]';
+            backBtn.onclick = goBack;
+            addBtnSounds(backBtn);
+            choicesEl.appendChild(backBtn);
+            sysBtns.push(backBtn);
+        }
+        if (getHistoryLength() === 1) {
+            const sep = document.createElement('p');
+            sep.className = 'system-separator';
+            sep.textContent = '---';
+            choicesEl.appendChild(sep);
+            const exitBtn = document.createElement('button');
+            exitBtn.className = 'choice-btn choice-btn-system';
+            exitBtn.textContent = '[ disconnetti terminale ]';
+            exitBtn.onclick = disconnectTerminal;
+            addBtnSounds(exitBtn);
+            choicesEl.appendChild(exitBtn);
+            sysBtns.push(exitBtn);
+        }
+        return sysBtns;
+    }
+
     function renderNode(nodeId, view) {
         pendingStateError = false;
         choicesEl.style.display = 'none';
@@ -48,7 +82,38 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         if (htmlContent.trim()) typingSound.start();
         typeWriterHTML(htmlContent, contentEl, () => {
             typingSound.stop();
-            showChoices(view.choices);
+            const inputComp = pickInputComponent(view);
+            if (inputComp) {
+                if (pendingStateError) {
+                    const errEl = document.createElement('p');
+                    errEl.className = 'state-error';
+                    errEl.textContent = 'ERRORE STATO: comunicazione col server non riuscita.';
+                    choicesEl.appendChild(errEl);
+                    pendingStateError = false;
+                }
+                const finalize = mountInputComponent({
+                    component: inputComp,
+                    terminalId: currentTerminalId,
+                    campaignId: currentCampaignId,
+                    choicesEl,
+                    requestNavigate: target => loadNode(target),
+                    requestRerender: () => { abortCurrentTyping(); loadNode(currentNodeId); },
+                    requestInlineError: kind => {
+                        const errEl = document.createElement('p');
+                        errEl.className = 'state-error';
+                        errEl.textContent = kind === 'logic'
+                            ? 'ERRORE LOGICA: ramo di destinazione non trovato.'
+                            : 'ERRORE STATO: comunicazione col server non riuscita.';
+                        choicesEl.insertBefore(errEl, choicesEl.firstChild);
+                    },
+                    addBtnSounds,
+                    setKeyHandler,
+                });
+                const sysBtns = appendSystemButtons(choicesEl);
+                finalize(sysBtns, goBack, disconnectTerminal);
+            } else {
+                showChoices(view.choices);
+            }
         }, speed);
     }
 
@@ -163,28 +228,7 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
             });
         }
 
-        if (getHistoryLength() > 1) {
-            const backBtn = document.createElement('button');
-            backBtn.className = 'choice-btn';
-            backBtn.textContent = "[ Torna al menu precedente ]";
-            backBtn.onclick = goBack;
-            addBtnSounds(backBtn);
-            choicesEl.appendChild(backBtn);
-        }
-
-        if (getHistoryLength() === 1) {
-            const sep = document.createElement('p');
-            sep.className = 'system-separator';
-            sep.textContent = '---';
-            choicesEl.appendChild(sep);
-
-            const exitBtn = document.createElement('button');
-            exitBtn.className = 'choice-btn choice-btn-system';
-            exitBtn.textContent = '[ disconnetti terminale ]';
-            exitBtn.onclick = disconnectTerminal;
-            addBtnSounds(exitBtn);
-            choicesEl.appendChild(exitBtn);
-        }
+        appendSystemButtons(choicesEl);
 
         choicesEl.style.display = 'block';
 

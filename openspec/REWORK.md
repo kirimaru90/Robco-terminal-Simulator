@@ -94,10 +94,10 @@ Existing specs untouched by this rework: `fast-replay-typing`, `file-error-back-
 
 **Goal**: typed-input nodes that write to state and branch based on the value.
 
-- [ ] `src/engine/components/input.js`: input component renderer; submits value → state mutation → branch evaluation.
-- [ ] Branches evaluated in declaration order; `default: true` is the fallback.
-- [ ] CRT-styled input field consistent with existing fictional-login input.
-- [ ] New OpenSpec spec: `input-components`.
+- [x] `src/engine/components/input.js`: input component renderer; submits value → state mutation → branch evaluation.
+- [x] Branches evaluated in declaration order; `default: true` is the fallback.
+- [x] CRT-styled input field consistent with existing fictional-login input.
+- [x] New OpenSpec spec: `input-components`.
 
 **Done when**: a holotape with a code-entry node (e.g. the `58874645` puzzle from `super_duper_admin.json`) works using an input component rather than fictional-login.
 
