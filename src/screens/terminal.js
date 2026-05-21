@@ -138,7 +138,7 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         if (loginBlock) {
             const loggedUser = getLoggedInUser(loginBlock);
             if (!loggedUser) {
-                onRequestLogin(loginBlock, (username) => {
+                onRequestLogin(loginBlock, currentTerminalId, (username) => {
                     if (!isBack) pushHistory(nodeId);
                     showAlreadyLoggedIn(username, () => {
                         const view = resolveNode(node, getSnapshot());

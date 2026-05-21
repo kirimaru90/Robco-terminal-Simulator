@@ -31,10 +31,10 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const terminal = mountTerminal(contentEl, choicesEl, terminalEl, {
         onDisconnect: showCampaignSelect,
-        onRequestLogin(loginBlock, onSuccess, onBack) {
+        onRequestLogin(loginBlock, terminalId, onSuccess, onBack) {
             loginEl.style.display = 'flex';
             terminalEl.style.display = 'none';
-            login.showLogin(loginBlock, (username) => {
+            login.showLogin(loginBlock, terminalId, (username) => {
                 loginEl.style.display = 'none';
                 terminalEl.style.display = 'block';
                 onSuccess(username);
@@ -142,15 +142,12 @@ document.addEventListener('DOMContentLoaded', () => {
 
             // Artificial 1.5s delay for immersion
             setTimeout(() => {
-                // login-fictional compares credentials in-JS; if the server has already stripped
-                // passwords from the payload the login screen will reject every attempt until
-                // Phase 5 ships server-side fictional login.
                 if (globalLogin && globalLogin.users && globalLogin.users.length > 0) {
                     const loggedUser = getLoggedInUser(globalLogin);
                     if (!loggedUser) {
                         loginEl.style.display = 'flex';
                         bootEl.style.display = 'none';
-                        login.showLogin(globalLogin, (username) => {
+                        login.showLogin(globalLogin, terminalId, (username) => {
                             loginEl.style.display = 'none';
                             terminalEl.style.display = 'block';
                             terminal.showAlreadyLoggedIn(username, () => terminal.loadNode('start'));

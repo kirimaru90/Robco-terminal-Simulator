@@ -1,6 +1,9 @@
 import { clickSound } from '../engine/sounds.js';
 import { makeNavHandler } from '../engine/keynav.js';
-import { checkCredentials, recordLogin } from '../engine/login-fictional.js';
+import { submitFictionalLogin, recordLogin, InvalidCredentialsError } from '../engine/login-fictional.js';
+
+const CREDENTIAL_ERROR = 'CREDENZIALI NON VALIDE';
+const TRANSPORT_ERROR  = 'ERRORE DI CONNESSIONE. RIPROVA.';
 
 export function mountLoginFictional(loginEl, { setKeyHandler }) {
     const loginUsernameEl = loginEl.querySelector('#login-username');
@@ -11,12 +14,13 @@ export function mountLoginFictional(loginEl, { setKeyHandler }) {
         if (e.key === 'Enter') loginEl.querySelector('#login-submit').click();
     });
 
-    function showLogin(loginBlock, onSuccess, onBack) {
+    function showLogin(loginBlock, terminalId, onSuccess, onBack) {
         loginUsernameEl.innerHTML = '';
         loginBlock.users.forEach(u => {
+            const name = typeof u === 'string' ? u : u.username;
             const opt = document.createElement('option');
-            opt.value = u.username;
-            opt.textContent = u.username;
+            opt.value = name;
+            opt.textContent = name;
             loginUsernameEl.appendChild(opt);
         });
         loginPasswordEl.value = '';
@@ -29,20 +33,36 @@ export function mountLoginFictional(loginEl, { setKeyHandler }) {
         submitBtn.parentNode.replaceChild(newSubmit, submitBtn);
         const newBack = backBtn.cloneNode(true);
         backBtn.parentNode.replaceChild(newBack, backBtn);
+        newSubmit.disabled = false;
 
-        loginEl.querySelector('#login-submit').onclick = () => {
+        function showError(message) {
+            loginErrorEl.textContent = message;
+            loginErrorEl.style.display = 'block';
+        }
+
+        newSubmit.onclick = async () => {
+            if (newSubmit.disabled) return;
             clickSound();
-            const user = checkCredentials(loginBlock, loginUsernameEl.value, loginPasswordEl.value);
-            if (user) {
-                recordLogin(user.username);
+            loginErrorEl.style.display = 'none';
+            // Disable while the request is in flight so a duplicate POST cannot be
+            // issued for the same attempt (Enter clicks this same button, so it is
+            // inert too while disabled).
+            newSubmit.disabled = true;
+            try {
+                const username = await submitFictionalLogin(terminalId, loginUsernameEl.value, loginPasswordEl.value);
+                recordLogin(username);
                 loginEl.style.display = 'none';
-                onSuccess(user.username);
-            } else {
-                loginErrorEl.style.display = 'block';
+                onSuccess(username);
+            } catch (err) {
+                // Wrong password: the canonical credential error. Any other failure
+                // (network/HTTP-5xx/parse) is a transport fault, not the player's
+                // mistake, so it gets a distinct message.
+                showError(err instanceof InvalidCredentialsError ? CREDENTIAL_ERROR : TRANSPORT_ERROR);
+                newSubmit.disabled = false;
             }
         };
 
-        loginEl.querySelector('#login-back').onclick = () => {
+        newBack.onclick = () => {
             loginEl.style.display = 'none';
             onBack();
         };
@@ -50,8 +70,8 @@ export function mountLoginFictional(loginEl, { setKeyHandler }) {
         const loginFocusables = [
             loginUsernameEl,
             loginPasswordEl,
-            loginEl.querySelector('#login-submit'),
-            loginEl.querySelector('#login-back'),
+            newSubmit,
+            newBack,
         ];
         setKeyHandler(makeNavHandler(loginFocusables));
         loginUsernameEl.focus();
