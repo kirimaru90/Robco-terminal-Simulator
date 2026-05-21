@@ -75,10 +75,3 @@ The terminal-list screen, when mounted from the campaign-selection screen, SHALL
 #### Scenario: Back from terminal-list returns to campaign selection
 - **WHEN** the user activates the back affordance on the terminal-list screen
 - **THEN** the campaign-selection screen SHALL mount and re-issue `GET /campaigns`
-
-### Requirement: No real-user login affordance in this phase
-The campaign-selection screen SHALL NOT render a `[ Accedi ]` (real-user login) button in this phase. The screen operates in anonymous mode only. The `[ Accedi ]` affordance is introduced in a later phase.
-
-#### Scenario: No login button on campaign selection
-- **WHEN** the campaign-selection screen is rendered in any state (empty, single, multi, error)
-- **THEN** no button labelled `[ Accedi ]` SHALL be present

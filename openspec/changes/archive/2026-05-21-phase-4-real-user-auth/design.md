@@ -35,7 +35,7 @@ There are two unrelated "logins" in this system: the in-narrative **fictional** 
 **Alternatives considered:**
 - *httpOnly session cookie* — more XSS-resistant, but the CORS/SameSite friction above and the static-host requirement make it the worse fit. Rejected for this phase; can be revisited if the server standardizes on cookies.
 
-**Contract assumption to confirm against the real server:** field names `token` and `user`, and that `401` is the failure status for bad credentials and for an expired token on `GET /auth/me`. `session.js` isolates these shapes so a contract drift touches one file.
+**Contract confirmed against the real server:** the login response uses `accessToken` (not `token`). `session.js` reads `res.accessToken || res.token` for resilience. `401` is the failure status for bad credentials and for an expired token on `GET /auth/me`.
 
 ### Decision 2: `sessionStorage` for the credential
 The token is persisted in `sessionStorage` under one key (e.g. `robco_session`).
@@ -64,10 +64,36 @@ A new `src/api/session.js` owns: the token (read/write `sessionStorage`), the in
 
 **Why:** Aesthetic preservation is a hard constraint; the fictional login already nails the look. Distinct container keeps the two logins independent.
 
+### Decision 7: Public/private grouping is a client-side partition, shown only when authenticated
+`GET /campaigns` returns public + assigned campaigns in one flat list (Decision is credential-driven, no query param). When authenticated, `campaign-select.js` partitions that list into a public group and a private group by the campaign's public-visibility field and renders two labelled sections; an empty section gets a "nessuna campagna pubblica/privata" string. When anonymous, every returned campaign is public, so no partition or labels are drawn — the existing single-list rendering and single empty-state message are kept.
+
+**Why:** The server already encodes visibility per campaign; grouping is purely presentational and only meaningful once the list can contain both kinds (i.e. when logged in). Gating the grouping on `isAuthenticated()` keeps the anonymous path byte-for-byte as it is today.
+
+**Field name caveat:** terminals expose `isPublic` (see `terminal-list.js`); campaigns are assumed to expose the same `isPublic` flag. The Swagger contract is absent (see Context), so the exact field must be confirmed in the browser before implementation — if it differs, this is the single place that reads it.
+
+### Decision 8: Terminal selection carries the same auth action; logout from a private campaign exits
+`terminal-list.js` renders the same `[ Accedi ]` / `[ Esci ]` button used by campaign-select, now placed in the status footer at the bottom of the screen (see Decision 10) rather than inline after the hidden-archive block. On logout, the screen branches on the current campaign's public-visibility: a **private** campaign forces an exit back to campaign-select (the now-anonymous player may no longer be authorized, and re-fetching its terminals could 403), while a **public** campaign re-renders in place anonymously.
+
+**Why:** A player who logs in to reach a private campaign should be able to log out from inside it without being silently stranded on a list they can no longer load. Public campaigns are reachable anonymously, so there is no reason to bounce the player out of one.
+
+### Decision 9: A current-user indicator on both selection screens, with the campaign on terminal selection
+Both selection screens render a small status string sourced from `session.getUser()`: the user's name when authenticated, an "utente anonimo" indicator otherwise. The terminal-selection string additionally appends the current campaign name (already available as `currentCampaign` in `main.js` / the `campaignId` context). The string is re-derived on every (re)render, so it tracks login/logout/rehydration without extra wiring. The string lives in the status footer (Decision 10).
+
+**Why:** Once login changes what content is visible, the player needs a persistent, glanceable cue for *who they are* and (in a campaign) *where they are*. Deriving it on render avoids a separate state-sync path.
+
+**Display-name caveat:** the user object shape from `/auth/login` and `/auth/me` is not pinned down (Swagger absent). The indicator should read a sensible display field (e.g. `user.username || user.name`) and fall back gracefully; confirm the field in the browser.
+
+### Decision 10: A status footer groups session identity with the auth action, separated from navigation
+Both selection screens render their session identity (Decision 9) and their `[ Accedi ]` / `[ Esci ]` auth action (Decisions 5 and 8) together in a dedicated footer at the bottom of the CRT block — a `<footer class="boot-status-footer" role="contentinfo">` separated from the content above by a faint dashed phosphor divider. The footer is rendered in **both** auth states (adaptive content): anonymous shows the "utente anonimo" line and a normal green `[ Accedi ]`; authenticated shows the user line and a destructive, color-coded `[ Esci — disconnetti utente ]` (the `.choice-btn.is-logout` modifier — amber/red glow, an `aria-label` naming the user). Navigation actions stay above the footer: on terminal selection, `[ Indietro ]` remains in its place after `[ CARICA ]`, so the destructive logout is the last focusable element (hardest to hit by accident). Because both screens build their keyboard focus list from DOM order after the footer is appended, no extra nav wiring is needed.
+
+**Why:** Previously the identity line sat between the prompt and the list while `[ Esci ]` was visually identical to `[ Indietro ]` (same green, same `> [ … ]` wrapper) — easy to confuse "leave the session" with "go back one step." Collecting identity + logout in a footer gives the player one glanceable status region, and color-coding the logout makes the destructive action unambiguous. Keeping the footer present (not hidden) when anonymous preserves the current-user-indicator requirement (Decision 9) and keeps login reachable from the terminal-selection screen.
+
+**Naming note:** the footer class is `.boot-status-footer` (shared by both selection screens despite the `boot-` prefix), to keep one stylesheet rule for the shared layout.
+
 ## Risks / Trade-offs
 
 - **[Bearer token in `sessionStorage` is XSS-readable]** → The app renders holotape text via `marked.js`; a content-injection bug could exfiltrate the token. Mitigation: `sessionStorage` (not `localStorage`) bounds the window to the tab session; logout and tab-close both clear it; no long-lived refresh token is stored. Revisit httpOnly cookies if/when the server supports the CORS setup.
-- **[Assumed `{ token, user }` / `401` contract may not match the real server]** → All shape/status assumptions are isolated in `session.js`; a mismatch is a one-file fix. The tasks include a verification step against the live endpoint before wiring the UI.
+- **[`accessToken` vs `token` field name]** → Confirmed the server returns `accessToken`. Fixed in `session.js` (reads `res.accessToken || res.token`). All other shape/status assumptions remain isolated there.
 - **[A 401 mid-session (token expires while playing) is only handled at campaign-select call sites]** → In-terminal API calls that 401 will surface as ordinary `ApiError`s and not auto-logout in this phase. Acceptable: sessions are short-lived per tab, and Phase 6/later can add a global handler. Documented as an open question.
 - **[Two logins in the UI could confuse]** → Distinct container, distinct labels (`[ Accedi ]` for real-user vs the in-narrative fictional prompt), distinct module. The risk is naming drift; mitigated by keeping `login-real.js` / `login-fictional.js` clearly separated.
 - **[CORS misconfiguration]** → If the API origin doesn't allow the `Authorization` header (preflight), authenticated requests fail. Out of the client's control; surfaced as a clear network/HTTP error. Noted for server-side coordination.
@@ -84,6 +110,8 @@ No data migration. Purely additive on the client:
 
 ## Open Questions
 
-- **Exact `/auth/*` contract.** Confirm `POST /auth/login` returns `{ token, user }`, the `GET /auth/me` user shape, and that `401` is used for both bad credentials and expired tokens. Adjust `session.js` if the live server differs.
+- **Exact `/auth/*` contract.** ~~Confirmed:~~ `POST /auth/login` returns `{ accessToken, ... }` (not `{ token }`); `session.js` updated accordingly. `GET /auth/me` user shape and `401` behavior still to be verified in browser.
 - **Mid-session 401 policy.** Should an authenticated API call that 401s anywhere in the app force a logout and bounce to anonymous campaign selection? Deferred; current scope handles 401 only at the campaign-select/rehydrate boundaries.
 - **Does `GET /campaigns` need an explicit "include assigned" flag, or is it purely credential-driven?** Architecture says credential-driven (same endpoint, more results when authenticated); confirm no query param is required.
+- **Campaign public-visibility field name.** Assumed `isPublic` (mirroring terminals); confirm in the browser since the Swagger contract is absent. Used by the public/private grouping (Decision 7) and the logout-exit branch on terminal selection (Decision 8).
+- **User display field name.** The shape of the user object from `/auth/login` and `/auth/me` is unconfirmed; the current-user indicator (Decision 9) needs a display field (e.g. `username`). Verify and fall back gracefully if absent.

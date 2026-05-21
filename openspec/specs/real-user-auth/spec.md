@@ -1,5 +1,3 @@
-## ADDED Requirements
-
 ### Requirement: Anonymous campaign view is the default
 The Terminal SHALL operate without a real-user session by default. When no session is present, requests SHALL be issued anonymously (no `Authorization` header) and the campaign-selection screen SHALL show only what the server returns for an anonymous request (active public campaigns).
 
@@ -57,7 +55,7 @@ On load, if a credential is present in `sessionStorage`, the Terminal SHALL call
 - **THEN** no error message SHALL be shown to the user
 
 ### Requirement: Accedi / Esci action on campaign selection
-The campaign-selection screen SHALL present a single auth action that reflects session state: `[ Accedi ]` when anonymous, `[ Esci ]` when authenticated. The action SHALL be rendered in the established CRT button aesthetic and SHALL participate in keyboard navigation and the hover selection sound like the other choice buttons. `[ Accedi ]` SHALL open the real-user login UI. `[ Esci ]` SHALL log the user out.
+The campaign-selection screen SHALL present a single auth action that reflects session state: `[ Accedi ]` when anonymous, `[ Esci ]` when authenticated. The action SHALL be rendered in the status footer at the bottom of the screen, in the established CRT button aesthetic, and SHALL participate in keyboard navigation and the hover selection sound like the other choice buttons. `[ Accedi ]` SHALL open the real-user login UI. `[ Esci ]` SHALL log the user out.
 
 #### Scenario: Anonymous state shows Accedi
 - **WHEN** the campaign-selection screen renders with no session
@@ -120,3 +118,78 @@ On a failed login, the Terminal SHALL show an inline error in the CRT aesthetic 
 #### Scenario: User remains anonymous after a failed attempt
 - **WHEN** a login attempt fails
 - **THEN** `isAuthenticated()` SHALL remain false and no `Authorization` header SHALL be attached to subsequent requests
+
+### Requirement: Public and private campaigns are grouped only when authenticated
+When the player is authenticated, the campaign-selection screen SHALL visually distinguish the public campaigns from the private (assignment-gated) campaigns — rendering them as two labelled groups partitioned client-side by the campaign's public-visibility field. When the player is anonymous, no such distinction SHALL be drawn: every visible campaign is public, so the list is rendered as a single undifferentiated group with no public/private labels.
+
+#### Scenario: Authenticated player sees public and private groups
+- **WHEN** the campaign-selection screen renders with an active session and the list contains both public and private (assigned) campaigns
+- **THEN** the screen SHALL render the public campaigns under a "public" group label and the private campaigns under a "private" group label
+- **THEN** each campaign SHALL appear under the group matching its public-visibility field
+
+#### Scenario: Anonymous player sees a single undifferentiated list
+- **WHEN** the campaign-selection screen renders with no session
+- **THEN** the campaigns SHALL be rendered as one group with no public/private grouping labels
+
+### Requirement: Authenticated campaign selection indicates an empty group
+When the player is authenticated, the campaign-selection screen SHALL show an explicit string for each empty group: if there are no public campaigns, a "no public campaigns" string SHALL appear where the public group would be, and if there are no private campaigns, a "no private campaigns" string SHALL appear where the private group would be. This per-group indication is shown only when authenticated; the anonymous view keeps its existing single empty-state message.
+
+#### Scenario: Authenticated player with no public campaigns
+- **WHEN** the campaign-selection screen renders with an active session and the list contains no public campaigns
+- **THEN** a string indicating that there are no public campaigns SHALL be shown in the public group
+
+#### Scenario: Authenticated player with no private campaigns
+- **WHEN** the campaign-selection screen renders with an active session and the list contains no private (assigned) campaigns
+- **THEN** a string indicating that there are no private campaigns SHALL be shown in the private group
+
+### Requirement: Accedi / Esci action on terminal selection
+The terminal-selection screen SHALL present the same `[ Accedi ]` / `[ Esci ]` auth action as campaign selection, placed in the status footer at the bottom of the screen (below the navigation `[ Indietro ]` action). `[ Accedi ]` SHALL open the real-user login UI; `[ Esci ]` SHALL log the user out. The `[ Indietro ]` navigation action SHALL remain in its place after `[ CARICA ]`, above the footer. After a logout from the terminal-selection screen, if the current campaign is private (not public), the Terminal SHALL exit the campaign and return to the campaign-selection screen, because the now-anonymous player may no longer be authorized for that campaign. If the current campaign is public, the player SHALL remain on the terminal-selection screen, re-rendered in the anonymous state.
+
+#### Scenario: Auth action appears in the footer after navigation
+- **WHEN** the terminal-selection screen renders
+- **THEN** an `[ Accedi ]` (anonymous) or `[ Esci ]` (authenticated) action SHALL be present in the status footer, ordered after the `[ Indietro ]` navigation action
+- **THEN** the action SHALL participate in keyboard navigation as the last focusable element and play the hover selection sound like the other buttons
+
+#### Scenario: Logout from a private campaign exits to campaign selection
+- **WHEN** an authenticated player is on the terminal-selection screen of a private campaign and activates `[ Esci ]`
+- **THEN** the session SHALL be cleared
+- **THEN** the Terminal SHALL leave the campaign and show the campaign-selection screen in its anonymous state
+
+#### Scenario: Logout from a public campaign stays on terminal selection
+- **WHEN** an authenticated player is on the terminal-selection screen of a public campaign and activates `[ Esci ]`
+- **THEN** the session SHALL be cleared
+- **THEN** the terminal-selection screen SHALL remain shown, re-rendered in the anonymous state
+
+### Requirement: Session status footer
+The campaign-selection and terminal-selection screens SHALL render a status footer at the bottom of the CRT block that groups the current-user identity with the `[ Accedi ]` / `[ Esci ]` auth action, visually separated from the content above by a divider. The footer SHALL be rendered in both auth states. When authenticated, the auth action SHALL be the destructive logout — visually distinct from the green navigation actions (a color-coded "is-logout" treatment) and labelled as a logout (e.g. `[ Esci — disconnetti utente ]`) — and SHALL expose an accessible label naming the user being disconnected. When anonymous, the auth action SHALL be `[ Accedi ]` in the ordinary (non-destructive) button styling. Navigation actions (such as `[ Indietro ]`) SHALL remain above the footer, not inside it.
+
+#### Scenario: Footer present in both auth states
+- **WHEN** either selection screen renders, whether anonymous or authenticated
+- **THEN** a status footer SHALL be present at the bottom of the screen containing the current-user identity and the auth action
+
+#### Scenario: Authenticated logout is destructive and distinct
+- **WHEN** a selection screen renders with an active session
+- **THEN** the footer auth action SHALL be a logout labelled as such (e.g. `[ Esci — disconnetti utente ]`)
+- **THEN** it SHALL be styled distinctly from the green navigation actions and SHALL expose an accessible label naming the user
+
+#### Scenario: Navigation stays out of the footer
+- **WHEN** the terminal-selection screen renders
+- **THEN** the `[ Indietro ]` navigation action SHALL appear above the footer, and the footer SHALL contain only the identity line and the auth action
+
+### Requirement: Current-user indicator on campaign and terminal selection
+The campaign-selection and terminal-selection screens SHALL each display a status string identifying the current player within the status footer: the authenticated user's name when a session is active, or an anonymous indicator (e.g. "utente anonimo") when there is no session. The string SHALL update whenever the auth state changes (login, logout, rehydration).
+
+#### Scenario: Authenticated user is named
+- **WHEN** either selection screen renders with an active session
+- **THEN** the status string SHALL show the current user's name from the session
+
+#### Scenario: Anonymous user is labelled anonymous
+- **WHEN** either selection screen renders with no session
+- **THEN** the status string SHALL show an anonymous indicator rather than a user name
+
+### Requirement: Terminal-selection user indicator includes the current campaign
+On the terminal-selection screen, the current-user status string SHALL additionally include the current campaign (e.g. its name), so the player sees both who they are and which campaign they are in.
+
+#### Scenario: Terminal selection shows user and campaign
+- **WHEN** the terminal-selection screen renders
+- **THEN** the status string SHALL include both the current-user indicator (named or anonymous) and the current campaign

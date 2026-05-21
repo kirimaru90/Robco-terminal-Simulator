@@ -1,4 +1,15 @@
 import { API_BASE_URL } from './config.js';
+import { getToken } from './session.js';
+
+// Build request headers, attaching the bearer credential only when a session
+// token exists. Imports just getToken from session.js (a pure accessor) to keep
+// this module a transport wrapper and avoid the login logic / circular import.
+function _headers(extra) {
+    const headers = { 'Accept': 'application/json', ...extra };
+    const token = getToken();
+    if (token) headers['Authorization'] = `Bearer ${token}`;
+    return headers;
+}
 
 export class ApiError extends Error {
     constructor(kind, path, extras = {}) {
@@ -14,7 +25,7 @@ export async function apiGet(path) {
     const url = API_BASE_URL ? new URL(path, API_BASE_URL).href : path;
     let response;
     try {
-        response = await fetch(url, { headers: { 'Accept': 'application/json' } });
+        response = await fetch(url, { headers: _headers() });
     } catch (_) {
         throw new ApiError('network', path);
     }
@@ -36,7 +47,7 @@ export async function apiPost(path, body) {
     try {
         response = await fetch(url, {
             method: 'POST',
-            headers: { 'Accept': 'application/json', 'Content-Type': 'application/json' },
+            headers: _headers({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(body),
         });
     } catch (_) {

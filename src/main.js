@@ -3,16 +3,19 @@ import { dataTerminalSound } from './engine/sounds.js';
 import { makeNavHandler } from './engine/keynav.js';
 import { getLoggedInUser } from './engine/login-fictional.js';
 import { apiGet } from './api/client.js';
+import { rehydrate, logout as sessionLogout } from './api/session.js';
 import { mountCampaignSelect } from './screens/campaign-select.js';
 import { mountTerminalList } from './screens/terminal-list.js';
 import { mountTerminal } from './screens/terminal.js';
 import { mountLoginFictional } from './screens/login-fictional.js';
+import { mountLoginReal } from './screens/login-real.js';
 import * as store from './state/store.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const campaignSelectEl = document.getElementById('campaign-select-screen');
     const bootEl           = document.getElementById('boot-screen');
     const loginEl          = document.getElementById('login-screen');
+    const loginRealEl      = document.getElementById('login-real-screen');
     const terminalEl       = document.getElementById('terminal-container');
     const contentEl        = document.getElementById('screen-content');
     const choicesEl        = document.getElementById('choices-container');
@@ -44,16 +47,41 @@ document.addEventListener('DOMContentLoaded', () => {
         setKeyHandler,
     });
 
-    const login = mountLoginFictional(loginEl, { setKeyHandler });
+    const login     = mountLoginFictional(loginEl, { setKeyHandler });
+    const loginReal = mountLoginReal(loginRealEl, { setKeyHandler });
+
+    // Returns an onLogin() that resolves after the user logs in or cancels.
+    // main.js owns the show/hide toggling between the calling screen (campaign
+    // select or the terminal list mounted on bootEl) and login-real
+    // (Decision 5 / tasks 6.2, 10.3).
+    function makeOnLogin(screenEl) {
+        return () => new Promise(resolve => {
+            screenEl.style.display = 'none';
+            loginRealEl.style.display = 'flex';
+            loginReal.showLogin(
+                () => { loginRealEl.style.display = 'none'; screenEl.style.display = 'flex'; resolve(); },
+                () => { loginRealEl.style.display = 'none'; screenEl.style.display = 'flex'; resolve(); },
+            );
+        });
+    }
+
+    async function onLogout() {
+        store.clear();
+        await sessionLogout();
+    }
 
     function showCampaignSelect() {
         store.clear();
         abortCurrentTyping();
         terminalEl.style.display = 'none';
         loginEl.style.display = 'none';
+        loginRealEl.style.display = 'none';
         bootEl.style.display = 'none';
         campaignSelectEl.style.display = 'flex';
-        mountCampaignSelect(campaignSelectEl, { onCampaignSelected, setKeyHandler });
+        mountCampaignSelect(campaignSelectEl, {
+            onCampaignSelected, setKeyHandler,
+            onLogin: makeOnLogin(campaignSelectEl), onLogout,
+        });
     }
 
     function showTerminalList() {
@@ -64,9 +92,13 @@ document.addEventListener('DOMContentLoaded', () => {
         bootEl.style.display = 'flex';
         mountTerminalList(bootEl, {
             campaignId: currentCampaign.id,
+            campaignName: currentCampaign.name,
+            campaignIsPublic: currentCampaign.isPublic,
             onTerminalSelected: handleTerminalSelected,
             onTerminalDataLoaded: playTerminalData,
             onBack: showCampaignSelect,
+            onLogin: makeOnLogin(bootEl),
+            onLogout,
             setKeyHandler,
         });
     }
@@ -148,8 +180,12 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Boot on load
-    showCampaignSelect();
+    // Boot on load: await rehydrate so the first /campaigns fetch runs in the
+    // correct authenticated-or-anonymous mode (task 6.1).
+    (async () => {
+        try { await rehydrate(); } catch (_) {}
+        showCampaignSelect();
+    })();
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
