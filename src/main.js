@@ -10,6 +10,7 @@ import { mountTerminal } from './screens/terminal.js';
 import { mountLoginFictional } from './screens/login-fictional.js';
 import { mountLoginReal } from './screens/login-real.js';
 import * as store from './state/store.js';
+import { API_BASE_URL } from './api/config.js';
 
 document.addEventListener('DOMContentLoaded', () => {
     const campaignSelectEl = document.getElementById('campaign-select-screen');
@@ -186,7 +187,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
     if ('serviceWorker' in navigator) {
         window.addEventListener('load', () => {
-            navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => {});
+            const apiOrigin = new URL(API_BASE_URL || self.location.origin).origin;
+            const swUrl = 'sw.js?api=' + encodeURIComponent(apiOrigin);
+            navigator.serviceWorker.register(swUrl, { scope: './' }).catch(() => {});
         });
     }
 });

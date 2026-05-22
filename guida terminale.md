@@ -8,33 +8,23 @@ Markdown
 ## 1. CONTESTO: A COSA SERVE QUESTO FILE?
 Questo manuale è la guida di riferimento per la creazione di nuovi contenuti (definiti gergalmente **"Olonastri"**) per il Simulatore di Terminale RobCo. 
 
-Il simulatore non è un programma chiuso, ma un "motore" dinamico che legge file di testo. Ogni volta che vuoi creare una nuova storia, un nuovo log di un Vault o un menu di controllo di un reattore, non devi toccare il codice del sito: ti basta creare un file `.json` seguendo le regole di questo documento e registrarlo nel sistema centrale. Il terminale si occuperà di tradurlo nell'iconica interfaccia a fosfori verdi.
+Il simulatore non è un programma chiuso, ma un "motore" dinamico che carica contenuti dall'API. Per aggiungere una nuova storia, un nuovo log di un Vault o un menu di controllo di un reattore, non devi toccare il codice del sito: crea il file JSON seguendo le regole di questo documento e caricalo nel backoffice tramite le API. Il terminale si occuperà di tradurlo nell'iconica interfaccia a fosfori verdi.
+
+> **Guida canonica per l'authoring API-backed:** vedi `reference/terminal-authoring-guide.md` per le istruzioni complete su come creare, importare e aggiornare olonastri tramite le API (`POST /campaigns/:id/terminals`, `PUT /terminals/:id`, ecc.).
 
 ---
 
-## 2. AGGIORNARE L'INDICE CENTRALE (Il Manifest)
-Prima che il terminale possa leggere il tuo nuovo olonastro, deve sapere che esiste. Questo avviene tramite il file `dati/manifest.json`.
+## 2. REGISTRARE UN OLONASTRO (Flusso API/Backoffice)
+I contenuti non risiedono più in file statici ma vengono gestiti tramite le API del backoffice. Per registrare un nuovo olonastro:
 
-Il manifest è un semplice elenco (array) che funge da menu di avvio. Ogni volta che crei un nuovo file `.json`, devi aggiungere una riga qui dentro.
+1. Prepara il file JSON dell'olonastro (struttura descritta nelle sezioni seguenti).
+2. Scegli o crea la **campagna** a cui appartiene (endpoint `POST /campaigns`).
+3. Importa l'olonastro nella campagna: `POST /campaigns/:id/terminals/import` con il corpo JSON del terminale.
+4. L'olonastro appare immediatamente nel terminale per la campagna selezionata.
 
-**Sintassi per una nuova riga nel Manifest:**
-Devi inserire un oggetto con due parametri:
-- `"file"`: Il nome esatto del tuo file salvato nella cartella `dati/`.
-- `"nome"`: Il testo che apparirà sul pulsante di avvio nel terminale.
+Per aggiornare un olonastro esistente usa `PUT /terminals/:id`; per esportarlo usa `POST /terminals/:id/export`.
 
-**Esempio di `manifest.json` configurato:**
-```json
-[
-  {
-    "file": "vault_101_logs.json",
-    "nome": "Log del Sovrintendente - Vault 101"
-  },
-  {
-    "file": "terminale_medico.json",
-    "nome": "Sistema Med-Tek (Sede Centrale)"
-  }
-]
-(Nota: Assicurati di separare ogni blocco con una virgola, tranne l'ultimo).
+> **Nota:** il vecchio flusso basato su `dati/manifest.json` e sulla cartella `dati/` è stato rimosso. Tutti i contenuti vivono ora nel database e sono serviti dall'API.
 
 3. LA STRUTTURA DEI FILE DI CONTENUTO (.json)
 Il "cuore" del tuo olonastro è il file .json. Il sistema utilizza una struttura a "nodi" (o schermate). Ogni nodo ha un ID univoco e contiene due cose:
@@ -61,7 +51,7 @@ UTENTE: [INSERIRE NOME O RUOLO]
 
 Benvenuto nel sistema. Inserire comando.
 4. ESEMPIO COMPLETO DI UN OLONASTRO
-Ecco come appare un file .json completo e pronto per essere letto dal terminale. Salvalo nella cartella dati/ con un nome a tua scelta (es. esempio.json).
+Ecco come appare un file .json completo e pronto per essere importato tramite l'API (vedi sezione 2).
 
 JSON
 {
@@ -223,9 +213,9 @@ JSON
     {
       "type": "input",
       "placeholder": "Testo segnaposto nel campo",
-      "target": "local.nome_variabile",
+      "set": "local.nome_variabile",
       "branches": [
-        { "condition": { "var": "local.nome_variabile", "op": "eq", "value": "valore_atteso" }, "target": "nodo-ok" },
+        { "when": { "var": "local.nome_variabile", "op": "eq", "value": "valore_atteso" }, "target": "nodo-ok" },
         { "default": true, "target": "nodo-fallback" }
       ]
     }
@@ -235,13 +225,13 @@ JSON
 Campi obbligatori dell'input component:
 - "type": "input"          — discriminatore, valore fisso.
 - "placeholder": "..."     — testo segnaposto nel campo (in italiano).
-- "target": "local.X"     — variabile di stato in cui scrivere il valore. DEVE essere dichiarata
+- "set": "local.X"        — variabile di stato in cui scrivere il valore. DEVE essere dichiarata
                              nel blocco "state" dell'olonastro. Può essere "local.*" o "global.*".
 - "branches": [...]        — lista ordinata di rami di navigazione (vedi 6.2).
 
 6.2 Rami di navigazione (branches)
 Dopo che il server ha accettato la mutazione (2xx), il motore valuta i rami in ordine:
-- La prima voce con "condition" vera determina il nodo di destinazione.
+- La prima voce con "when" vera determina il nodo di destinazione.
 - La voce con "default": true è il fallback se nessuna condizione è vera.
 - Se non esiste nessun ramo valido e nessun default, il motore mostra un errore inline e non naviga.
 
@@ -252,7 +242,7 @@ Esempio tipico — codice di accesso:
 
 JSON
 "branches": [
-  { "condition": { "var": "local.codice", "op": "eq", "value": "58874645" }, "target": "accesso-ok" },
+  { "when": { "var": "local.codice", "op": "eq", "value": "58874645" }, "target": "accesso-ok" },
   { "default": true, "target": "accesso-negato" }
 ]
 

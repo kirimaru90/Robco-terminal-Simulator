@@ -1,3 +1,8 @@
+---
+version: 1.1
+date: 2026-05-22
+---
+
 # RobCo Terminal Simulator — Server Architecture Design
 
 ## Overview
@@ -430,8 +435,8 @@ Reset always restores `default_value` from the row. Since `default_value` is mir
           "target": "bunker_open",
           "when": {
             "and": [
-              { "key": "local.bunker_code_seen", "eq": true },
-              { "key": "global.omega_activated", "eq": false }
+              { "var": "local.bunker_code_seen", "op": "eq", "value": true },
+              { "var": "global.omega_activated", "op": "eq", "value": false }
             ]
           },
           "set": [
@@ -444,7 +449,7 @@ Reset always restores `default_value` from the row. Since `default_value` is mir
     "porta_bunker": {
       "variants": [
         {
-          "when": { "key": "local.bunker_code_seen", "eq": true },
+          "when": { "var": "local.bunker_code_seen", "op": "eq", "value": true },
           "text": "Conosci il codice: **58874645**.",
           "choices": [{ "label": "[ Entra ]", "target": "bunker_interno" }]
         },
@@ -464,7 +469,7 @@ Reset always restores `default_value` from the row. Since `default_value` is mir
           "placeholder": "CODICE...",
           "set": "local.entered_code",
           "branches": [
-            { "when": { "key": "local.entered_code", "eq": "58874645" }, "target": "bunker_aperto" },
+            { "when": { "var": "local.entered_code", "op": "eq", "value": "58874645" }, "target": "bunker_aperto" },
             { "default": true, "target": "codice_errato" }
           ]
         }
@@ -478,8 +483,8 @@ Reset always restores `default_value` from the row. Since `default_value` is mir
 
 Conditions are structured JSON, not expression strings. Operators:
 
-- Leaf predicate: `{ "key": "scope.var", "eq": value }` (also `neq`, `gt`, `lt`, `gte`, `lte`, `in`)
-- Combinator: `{ "and": [predicate, ...] }` and `{ "or": [predicate, ...] }`
+- Leaf predicate: `{ "var": "scope.var", "op": "eq", "value": value }` (also `neq`, `gt`, `lt`, `gte`, `lte`, `in`)
+- Combinator: `{ "and": [predicate, ...] }`, `{ "or": [predicate, ...] }`, `{ "not": predicate }`
 - Nesting is permitted.
 - `{ "default": true }` marks the fallback variant when no other variant matches.
 
@@ -527,7 +532,7 @@ Access rules by actor:
 
 - Exact authentication mechanism (JWT vs session cookies).
 - Whether fictional user passwords should be hashed in storage or remain reversible (relates to admin authorability vs. backend leak resistance).
-- Backwards compatibility with the current `dati/*.json` flat format: migration tool to convert legacy terminals into the new schema with empty state declarations.
-- PWA / service worker behavior when content is now gated and dynamic — caching strategy must distinguish public (cacheable) from authenticated-only (non-cacheable) content.
+- ~~Backwards compatibility with the `dati/*.json` flat format: migration tool to convert legacy terminals into the new schema with empty state declarations.~~ **Resolved (Phase 6):** the `dati/` directory has been removed; all content is now API-backed. The migration path is import via `POST /campaigns/:id/terminals/import`.
+- ~~PWA / service worker behavior when content is now gated and dynamic — caching strategy must distinguish public (cacheable) from authenticated-only (non-cacheable) content.~~ **Resolved (Phase 6):** three-class cache policy implemented in `sw.js` (shell cache-first, public API content stale-while-revalidate, authenticated-only never cached).
 - Concurrency: behavior when two admins edit the same terminal simultaneously.
 - **State mutations from unauthenticated users in public campaigns**: whether to allow, require a session cookie for anonymous continuity within a visit, or block entirely. If allowed, consider the risk of anonymous users corrupting shared campaign state.

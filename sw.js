@@ -1,9 +1,11 @@
-// Bump this constant whenever any file in SHELL_URLS changes content.
-// The new version's activate handler deletes prior caches;
-// the next navigation gets fresh shell.
-const CACHE_VERSION = 'robco-v6';
+const CACHE_VERSION = 'robco-v8';
+const CONTENT_CACHE = 'robco-content-v1';
 
 const MARKED_CDN = 'https://cdn.jsdelivr.net/npm/marked/marked.min.js';
+
+// API origin is embedded in the SW registration URL as ?api=<origin> so the
+// SW can classify cross-origin API requests without baking a URL into this file.
+const API_ORIGIN = new URL(self.location).searchParams.get('api');
 
 const SHELL_URLS = [
   './',
@@ -34,6 +36,11 @@ const SHELL_URLS = [
   './src/styles/terminal.css',
 ];
 
+// Normalised shell URL set for fast O(1) lookup in classify().
+const SHELL_URL_SET = new Set(
+  SHELL_URLS.map(u => new URL(u, self.location.href).href)
+);
+
 const OFFLINE_HTML = `<!DOCTYPE html>
 <html lang="it">
 <head><meta charset="UTF-8"><title>RobCo — Offline</title>
@@ -44,6 +51,43 @@ const OFFLINE_HTML = `<!DOCTYPE html>
 </style></head>
 <body><div><h2>ARCHIVIO NON DISPONIBILE OFFLINE</h2><p>RICONNETTERSI ALLA RETE</p></div></body>
 </html>`;
+
+// Classify a request into 'shell' | 'public' | 'auth'.
+// 'auth' wins first: non-GET, Authorization header present, /auth/ path, or
+// /fictional-login path — these responses are never cached.
+// 'shell' = same-origin URL in the precached shell set or the marked.js CDN.
+// 'public' = everything else the SW should handle (API content, navigation
+// outside the precache set for same-origin deploys, etc.).
+function classify(request) {
+  const url = new URL(request.url);
+
+  if (
+    request.method !== 'GET' ||
+    request.headers.get('Authorization') ||
+    url.pathname.includes('/auth/') ||
+    url.pathname.includes('/fictional-login')
+  ) {
+    return 'auth';
+  }
+
+  if (
+    (url.origin === self.location.origin && SHELL_URL_SET.has(request.url)) ||
+    request.url === MARKED_CDN
+  ) {
+    return 'shell';
+  }
+
+  // Treat as public API content if it targets either the configured API origin
+  // or is a same-origin non-navigation GET not in the shell set (same-origin
+  // deploy where API_BASE_URL is empty).
+  const targetsApi =
+    (API_ORIGIN && url.origin === API_ORIGIN) ||
+    (url.origin === self.location.origin && request.mode !== 'navigate');
+
+  if (targetsApi) return 'public';
+
+  return null; // let the browser handle it (other cross-origin, etc.)
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -57,9 +101,25 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys().then((keys) =>
-      Promise.all(keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k)))
+      Promise.all(
+        keys
+          .filter((k) => k !== CACHE_VERSION && k !== CONTENT_CACHE)
+          .map((k) => caches.delete(k))
+      )
     ).then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'FLUSH_CONTENT_CACHES') {
+    event.waitUntil(
+      caches.keys().then((keys) =>
+        Promise.all(
+          keys.filter((k) => k !== CACHE_VERSION).map((k) => caches.delete(k))
+        )
+      )
+    );
+  }
 });
 
 async function cacheFirstWithOfflineFallback(request) {
@@ -80,9 +140,46 @@ async function cacheFirstWithOfflineFallback(request) {
   }
 }
 
+async function staleWhileRevalidate(request) {
+  const cache = await caches.open(CONTENT_CACHE);
+  const cached = await cache.match(request);
+
+  const networkFetch = fetch(request).then((response) => {
+    if (response.ok && response.type !== 'opaque') {
+      cache.put(request, response.clone());
+    }
+    return response;
+  });
+
+  if (cached) {
+    // Return stale copy immediately; background fetch updates the cache.
+    networkFetch.catch(() => {});
+    return cached;
+  }
+
+  // Cache miss: await the network and cache a successful response.
+  const response = await networkFetch;
+  return response;
+}
+
 self.addEventListener('fetch', (event) => {
-  if (event.request.method !== 'GET') return;
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  event.respondWith(cacheFirstWithOfflineFallback(event.request));
+  const cls = classify(event.request);
+
+  if (cls === 'auth') {
+    // Never cache — fetch with no-store and return immediately.
+    event.respondWith(fetch(event.request, { cache: 'no-store' }));
+    return;
+  }
+
+  if (cls === 'shell') {
+    event.respondWith(cacheFirstWithOfflineFallback(event.request));
+    return;
+  }
+
+  if (cls === 'public') {
+    event.respondWith(staleWhileRevalidate(event.request));
+    return;
+  }
+
+  // null: cross-origin requests the SW should not intercept — let them pass.
 });

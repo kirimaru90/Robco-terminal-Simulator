@@ -11,7 +11,7 @@
 
 Questa è la guida di riferimento per la creazione di nuovi contenuti — detti **"Olonastri"** — per il Simulatore di Terminale RobCo.
 
-Il simulatore **non è un programma chiuso**, ma un motore dinamico che legge file di testo esterni. Questo significa che per aggiungere una nuova storia, un log di Vault, o un menu di controllo di un reattore, **non devi modificare il codice del sito**: ti basta creare un file `.json` seguendo le regole di questo documento e registrarlo nell'indice centrale. Il terminale si occuperà di tradurlo nell'iconica interfaccia a fosfori verdi.
+Il simulatore **non è un programma chiuso**, ma un motore dinamico che carica contenuti tramite API. Per aggiungere una nuova storia, un log di Vault, o un menu di controllo di un reattore, **non devi modificare il codice del sito**: crea un file `.json` seguendo le regole di questo documento e caricalo nel backoffice tramite le API. Il terminale si occuperà di tradurlo nell'iconica interfaccia a fosfori verdi.
 
 ### 1.2 Architettura del sistema
 
@@ -22,82 +22,56 @@ Il sistema è composto da tre livelli:
 │   IL MOTORE (codice del simulatore)         │
 │   Non va mai toccato                        │
 └─────────────────────────────────────────────┘
-                    ↓ legge
+                    ↓ carica via API
 ┌─────────────────────────────────────────────┐
-│   IL MANIFEST (dati/manifest.json)          │
-│   Indice/menu principale degli olonastri    │
+│   L'API / BACKOFFICE                        │
+│   Gestisce campagne, terminali e stato      │
 └─────────────────────────────────────────────┘
-                    ↓ punta a
+                    ↓ archivia
 ┌─────────────────────────────────────────────┐
-│   GLI OLONASTRI (dati/*.json)               │
+│   GLI OLONASTRI (JSON nel database)         │
 │   I singoli contenuti, strutturati a nodi   │
 └─────────────────────────────────────────────┘
 ```
 
 ### 1.3 Workflow per aggiungere un nuovo olonastro
 
-1. Crea un nuovo file `.json` dentro la cartella `dati/`.
-2. Strutturalo a nodi, includendo obbligatoriamente un nodo `start`.
-3. Registralo nel `manifest.json` aggiungendo una nuova voce.
-4. Il pulsante apparirà nel menu di avvio del terminale.
+1. Crea il file `.json` dell'olonastro rispettando la struttura a nodi (vedi sezione 3).
+2. Assicurati che includa obbligatoriamente un nodo `start`.
+3. Importalo nella campagna desiderata via `POST /campaigns/:id/terminals/import`.
+4. Il terminale apparirà nel menu di selezione della campagna.
 
 ---
 
-## 2. Il Manifest (`dati/manifest.json`)
+## 2. Registrare un olonastro (Flusso API/Backoffice)
 
-Il manifest è un **elenco** (array JSON) che funge da menu di avvio del terminale. Ogni voce dell'elenco corrisponde a un possibile archivio che l'utente può caricare.
+I contenuti non risiedono più in file statici ma sono gestiti tramite le API del backoffice. Il vecchio flusso `dati/manifest.json` è stato rimosso.
 
-### 2.1 Struttura di una voce
+### 2.1 Endpoint principali
 
-Ogni voce è un oggetto con i seguenti campi:
+| Operazione              | Endpoint                                        |
+|-------------------------|-------------------------------------------------|
+| Creare un olonastro     | `POST /campaigns/:id/terminals`                 |
+| Importare da JSON       | `POST /campaigns/:id/terminals/import`          |
+| Aggiornare un olonastro | `PUT /terminals/:id`                            |
+| Esportare un olonastro  | `POST /terminals/:id/export`                    |
 
-| Campo    | Tipo    | Obbligatorio | Descrizione                                                                   |
-|----------|---------|:------------:|-------------------------------------------------------------------------------|
-| `file`   | string  | ✓            | Nome esatto del file `.json` presente nella cartella `dati/`.                 |
-| `nome`   | string  | ✓            | Etichetta del pulsante (se pubblico) o nome segreto da digitare (se nascosto).|
-| `public` | boolean |              | Se `true`, l'olonastro è visibile come pulsante nel menu. Se assente o `false`, è nascosto. |
+Per la struttura completa del JSON da inviare, consulta `reference/terminal-authoring-guide.md`.
 
-### 2.2 Olonastri pubblici e nascosti
+### 2.2 Visibilità: pubblico e nascosto
 
-Il terminale divide gli olonastri in due categorie in base al campo `public`:
+La visibilità di un olonastro è controllata dal campo `meta.isPublic` nel JSON del terminale:
 
-- **Pubblici** (`"public": true`): appaiono come pulsanti cliccabili nella schermata di avvio.
-- **Nascosti** (campo `public` assente o non `true`): non compaiono nel menu visibile. Per accedervi, l'utente deve digitare il loro `nome` esatto nel campo di testo riservato in fondo alla schermata di avvio e premere `[ CARICA ]`. La ricerca è case-insensitive.
+- **Pubblico** (`"isPublic": true`): appare come pulsante selezionabile nella schermata di selezione campagna.
+- **Non pubblico** (valore assente o `false`): visibile solo agli utenti autenticati che hanno accesso alla campagna.
 
-Questo meccanismo permette di creare contenuti segreti accessibili solo a chi conosce il nome corretto — un archivio classificato, una direttiva nascosta, un easter egg.
+### 2.3 Validare prima dell'importazione
 
-### 2.3 Esempio completo
-
-```json
-[
-  {
-    "file": "vault_101_logs.json",
-    "nome": "Log del Sovrintendente - Vault 101",
-    "public": true
-  },
-  {
-    "file": "terminale_medico.json",
-    "nome": "Sistema Med-Tek (Sede Centrale)",
-    "public": true
-  },
-  {
-    "file": "direttiva_omega.json",
-    "nome": "Direttiva Omega"
-  }
-]
-```
-
-In questo esempio, i primi due olonastri appaiono come pulsanti. Il terzo (`direttiva_omega.json`) è nascosto: per caricarlo occorre digitare esattamente `Direttiva Omega` nel campo testo.
-
-### 2.4 Regole sintattiche
-
-- L'intero file deve essere racchiuso tra parentesi quadre `[ ... ]`.
-- Ogni oggetto è separato dal successivo da una **virgola**.
-- L'**ultimo** oggetto della lista **non** va seguito da virgola (errore comune che rompe il JSON).
+Prima di inviare all'API, valida il JSON con uno strumento come jsonlint.com. Errori di sintassi vengono rifiutati con un 4xx e il terminale non viene creato.
 
 ---
 
-## 3. Struttura di un Olonastro (`dati/*.json`)
+## 3. Struttura di un Olonastro (file JSON)
 
 Ogni olonastro è un file JSON costruito come una **mappa di nodi**. Ogni nodo rappresenta una schermata del terminale e contiene:
 
@@ -233,7 +207,7 @@ Una volta che un utente si autentica, le credenziali vengono **ricordate per tut
 
 ### 5.1 Olonastro semplice (senza autenticazione)
 
-File di esempio salvato come `dati/esempio.json`:
+File JSON da importare via `POST /campaigns/:id/terminals/import`:
 
 ```json
 {
@@ -263,7 +237,7 @@ File di esempio salvato come `dati/esempio.json`:
 
 ### 5.2 Olonastro con login globale e login su nodo
 
-File di esempio salvato come `dati/esempio-login.json`:
+File JSON da importare via `POST /campaigns/:id/terminals/import`:
 
 ```json
 {
@@ -341,7 +315,7 @@ Dato che il campo `text` viene interpretato come Markdown, puoi sfruttare la for
 
 ### 7.3 Validare il file prima del caricamento
 
-Un errore di virgola o di parentesi rende l'intero file illeggibile dal terminale. Prima di registrare un olonastro nel manifest, **incollalo in un validatore JSON online** (es. jsonlint.com) per assicurarti che la sintassi sia corretta.
+Un errore di virgola o di parentesi rende l'intero file illeggibile dal terminale. Prima di importare un olonastro tramite API, **incollalo in un validatore JSON online** (es. jsonlint.com) per assicurarti che la sintassi sia corretta.
 
 ### 7.4 Convenzioni per gli ID dei nodi
 
@@ -360,10 +334,8 @@ Checklist veloce:
 - [ ] Esiste un nodo `start`.
 - [ ] Tutti i `target` puntano a un nodo realmente esistente nel file.
 - [ ] Il JSON è sintatticamente valido (nessuna virgola di troppo o mancante).
-- [ ] Il file è registrato nel `manifest.json`.
-- [ ] Il nome del file nel manifest coincide esattamente con quello nella cartella `dati/` (attenzione a maiuscole/minuscole).
-- [ ] Se l'olonastro è pubblico, ha `"public": true` nel manifest.
-- [ ] Se l'olonastro è nascosto, il campo `public` è assente e il `nome` scelto funziona come parola chiave segreta.
+- [ ] Il file è stato importato nella campagna corretta via `POST /campaigns/:id/terminals/import`.
+- [ ] La visibilità dell'olonastro è impostata correttamente in `meta.isPublic`.
 - [ ] Se usa il login, il blocco `login` è posizionato nel punto corretto (radice del file o dentro il nodo da proteggere).
 
 ---

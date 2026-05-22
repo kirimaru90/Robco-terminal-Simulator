@@ -16,7 +16,28 @@
             content: " "; display: block; position: fixed; inset: 0;
             background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.25) 50%),
                         linear-gradient(90deg, rgba(255, 0, 0, 0.06), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.06));
-            z-index: 2; background-size: 100% 4px, 6px 100%; pointer-events: none;
+            z-index: 100; background-size: 100% 4px, 6px 100%; pointer-events: none;
+        }
+
+        .crt::after {
+            content: " "; display: block; position: fixed; inset: 0;
+            background: rgba(51, 255, 0, 0.05);
+            z-index: 100; pointer-events: none;
+            animation: crt-flicker 0.15s step-start infinite;
+        }
+
+        @keyframes crt-flicker {
+            0%   { opacity: 0.8;  }
+            20%  { opacity: 1.0;  }
+            40%  { opacity: 0.6;  }
+            55%  { opacity: 0.95; }
+            70%  { opacity: 0.75; }
+            85%  { opacity: 1.0;  }
+            100% { opacity: 0.8;  }
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .crt::after { animation: none; }
         }
 
         #boot-screen, #campaign-select-screen {

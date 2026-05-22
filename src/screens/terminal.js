@@ -9,6 +9,7 @@ import { typingSound, clickSound, selectionSound } from '../engine/sounds.js';
 import { pushHistory, popHistory, peekHistory, getHistoryLength, clearHistory } from '../engine/back-history.js';
 import { getLoggedInUser } from '../engine/login-fictional.js';
 import { getSnapshot } from '../state/store.js';
+import { evaluate } from '../state/conditions.js';
 import { resolveNode, dispatchOnEnter, dispatchChoiceSet, RERENDER_REQUIRED, INLINE_ERROR } from '../engine/node-resolver.js';
 import { mountInputComponent } from '../engine/components/input.js';
 
@@ -207,6 +208,7 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         }
         if (choices && choices.length > 0) {
             choices.forEach(choice => {
+                if (choice.when !== undefined && !evaluate(choice.when, getSnapshot())) return;
                 const btn = document.createElement('button');
                 btn.className = 'choice-btn';
                 btn.textContent = choice.label;

@@ -1,3 +1,5 @@
+> **OBSOLETE (Phase 6):** This spec described the `dati/manifest.json` static-file boot flow via `initBoot()`. Both `src/screens/boot.js` and the `dati/` directory have been removed. The boot flow now goes through `src/screens/campaign-select.js` fetching `GET /campaigns` from the API. Error recovery (network failure) is now described in the `pwa-installability` spec (offline-appropriate campaign message requirement).
+
 ### Requirement: Recovery button on manifest load error
 When the manifest fetch fails, the error screen displayed on `#boot-screen` SHALL include a button labelled "[ Torna al menu ]" that re-triggers the boot sequence.
 

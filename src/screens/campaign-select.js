@@ -96,11 +96,12 @@ function _renderEmpty(rootEl, opts) {
 }
 
 function _renderError(rootEl, onRetry, setKeyHandler) {
-    rootEl.innerHTML = '<h2 style="color:red">ERRORE DI RETE</h2><p>Impossibile contattare il server.</p>';
+    rootEl.innerHTML = '<h2>RETE NON DISPONIBILE</h2><p>IMPOSSIBILE CARICARE LE CAMPAGNE</p>';
     const btn = document.createElement('button');
     btn.className = 'choice-btn';
     btn.textContent = '[ Riprova ]';
-    btn.onclick = onRetry;
+    btn.addEventListener('mouseenter', selectionSound);
+    btn.onclick = () => { clickSound(); onRetry(); };
     rootEl.appendChild(btn);
     setKeyHandler(makeNavHandler([btn]));
     btn.focus();

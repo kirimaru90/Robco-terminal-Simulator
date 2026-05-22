@@ -1,20 +1,26 @@
 ### Requirement: Input component declaration shape
-A node MAY declare a `components` array in the holotape JSON. An input component is an entry of that array with `type: "input"`. The entry SHALL declare:
+A node MAY declare a `components` array in the holotape JSON, either at the top level or within a variant entry. An input component is an entry of that array with `type: "input"`. The entry SHALL declare:
 
 - `type: "input"` — the component discriminator.
 - `placeholder: <string>` — placeholder text rendered inside the empty field (Italian).
-- `target: "<scope>.<name>"` — the scope-qualified state variable the submitted value is written into. The scope prefix SHALL be `local.` or `global.`.
-- `branches: [<branch>, …]` — an ordered, non-empty list of branches. Each `<branch>` SHALL be either `{ "condition": <Condition>, "target": "<nodeId>" }` or `{ "default": true, "target": "<nodeId>" }`, where `<Condition>` uses the same structured grammar as node `variants` (`and` / `or` / `not` / leaf `{ var, op, value }` with operators `eq` / `neq` / `gt` / `gte` / `lt` / `lte` / `in`).
+- `set: "<scope>.<name>"` — the scope-qualified state variable the submitted value is written into. The scope prefix SHALL be `local.` or `global.`.
+- `branches: [<branch>, …]` — an ordered, non-empty list of branches. Each `<branch>` SHALL be either `{ "when": <Condition>, "target": "<nodeId>" }` or `{ "default": true, "target": "<nodeId>" }`, where `<Condition>` uses the same structured grammar as node `variants` (`and` / `or` / `not` / leaf `{ var, op, value }` with operators `eq` / `neq` / `gt` / `gte` / `lt` / `lte` / `in`).
 
-A node SHALL declare at most one `components` entry with `type: "input"`.
+A node SHALL declare at most one `components` entry with `type: "input"` across all resolved fields (node-level and variant-level combined).
 
-#### Scenario: Node declares an input component
-- **WHEN** a node's load payload contains `components: [{ type: 'input', placeholder: 'CODICE', target: 'local.entered_code', branches: [...] }]`
+The resolved `components` for a node SHALL be determined by the variant-override model: if the selected variant (or default variant) declares a `components` field, that array is used; otherwise the node's top-level `components` array is used.
+
+#### Scenario: Node declares an input component at the top level
+- **WHEN** a node's load payload contains `components: [{ type: 'input', placeholder: 'CODICE', set: 'local.entered_code', branches: [...] }]` and no matching variant overrides `components`
 - **THEN** the engine SHALL render an input field for that node instead of a choice list
 
+#### Scenario: Variant declares its own input component
+- **WHEN** a node has `components: []` at the top level and the matched variant declares `components: [{ type: 'input', ... }]`
+- **THEN** the engine SHALL render the input field from the variant's `components` array
+
 #### Scenario: Node without components renders choices as before
-- **WHEN** a node's load payload contains no `components` array (or an empty one)
-- **THEN** the engine SHALL render the node's `choices` exactly as it does for a node with no input component
+- **WHEN** the resolved `components` array (after variant override) is empty or absent
+- **THEN** the engine SHALL render the node's choices exactly as it does for a node with no input component
 - **THEN** no input field SHALL be rendered
 
 ### Requirement: Input component replaces the choice list
@@ -47,14 +53,14 @@ The rendered input field SHALL be a single-line text input styled to match the e
 - **THEN** the submit affordance SHALL be a `.choice-btn`
 
 ### Requirement: Submission writes the value to the target variable via a state mutation
-On submission (Enter in the field or activation of the submit affordance) with a non-empty value, the engine SHALL dispatch a single mutation `{ op: 'set', key: <target>, value: <rawValue> }` through the same mutation path used by `on_enter` and `choice.set` (scope-routed to `POST /terminals/:id/state/mutate` for `local.*` targets or `POST /campaigns/:id/state/mutate` for `global.*` targets). The submitted value SHALL be sent as the raw field string; the engine SHALL NOT parse or coerce it. On a 2xx response the engine SHALL replace the corresponding scope of the in-memory store from the response's `state` map (per the Phase 2 mutation-response contract).
+On submission (Enter in the field or activation of the submit affordance) with a non-empty value, the engine SHALL dispatch a single mutation `{ op: 'set', key: <component.set>, value: <rawValue> }` through the same mutation path used by `on_enter` and `choice.set` (scope-routed to `POST /terminals/:id/state/mutate` for `local.*` targets or `POST /campaigns/:id/state/mutate` for `global.*` targets). The submitted value SHALL be sent as the raw field string; the engine SHALL NOT parse or coerce it. On a 2xx response the engine SHALL replace the corresponding scope of the in-memory store from the response's `state` map (per the Phase 2 mutation-response contract).
 
 #### Scenario: Submission posts a set mutation to the correct endpoint
-- **WHEN** the user submits the value `58874645` into a component whose `target` is `local.entered_code` on terminal `T1`
+- **WHEN** the user submits the value `58874645` into a component whose `set` is `local.entered_code` on terminal `T1`
 - **THEN** the engine SHALL issue `POST /terminals/T1/state/mutate` with body `{ "mutations": [{ "op": "set", "key": "local.entered_code", "value": "58874645" }] }`
 
 #### Scenario: Global-scope target posts to the campaign endpoint
-- **WHEN** the user submits a value into a component whose `target` is `global.codename` in campaign `C1`
+- **WHEN** the user submits a value into a component whose `set` is `global.codename` in campaign `C1`
 - **THEN** the engine SHALL issue `POST /campaigns/C1/state/mutate` with the corresponding `set` mutation
 
 #### Scenario: Value is sent as a raw string
@@ -71,7 +77,7 @@ When the user submits an empty input value, the engine SHALL NOT dispatch any mu
 - **THEN** the input field SHALL retain focus
 
 ### Requirement: Branches are evaluated against the post-mutation snapshot
-After a successful (2xx) submission, the engine SHALL evaluate the component's `branches` in declaration order against the snapshot that reflects the just-applied mutation. The first branch whose `condition` evaluates `true` SHALL determine the target node. A branch with `default: true` SHALL act as the fallback when no preceding conditional branch matches. The engine SHALL NOT evaluate branches before the mutation response has been applied to the store.
+After a successful (2xx) submission, the engine SHALL evaluate the component's `branches` in declaration order against the snapshot that reflects the just-applied mutation. The first branch whose `when` evaluates `true` SHALL determine the target node. A branch with `default: true` SHALL act as the fallback when no preceding conditional branch matches. The engine SHALL NOT evaluate branches before the mutation response has been applied to the store.
 
 #### Scenario: First matching branch wins
 - **WHEN** the post-mutation snapshot satisfies the condition of the first branch
@@ -83,7 +89,7 @@ After a successful (2xx) submission, the engine SHALL evaluate the component's `
 - **THEN** the engine SHALL navigate to the default branch's `target`
 
 #### Scenario: Branch evaluation observes the submitted value
-- **WHEN** the user submits `58874645` into a `local.entered_code` target whose first branch is `{ condition: { var: 'local.entered_code', op: 'eq', value: '58874645' }, target: 'code-ok' }`
+- **WHEN** the user submits `58874645` into a `local.entered_code` target whose first branch is `{ when: { var: 'local.entered_code', op: 'eq', value: '58874645' }, target: 'code-ok' }`
 - **THEN** after the mutation response is applied, the condition SHALL evaluate true against the updated snapshot
 - **THEN** the engine SHALL navigate to `code-ok`
 
@@ -155,3 +161,17 @@ A holotape with no input-component nodes SHALL play identically to its pre-Phase
 - **WHEN** an existing holotape with no `components` declarations is played
 - **THEN** every node SHALL render and navigate exactly as it did before Phase 3
 - **THEN** no additional network traffic SHALL be issued on account of input-component support
+
+### Requirement: A failed submission never leaves the field permanently disabled
+The input component SHALL guarantee that no submission failure leaves the input field permanently disabled. While a submission's mutation POST is in flight the field is disabled (single-flight). On ANY non-navigating outcome — a 4xx re-render, a network/5xx inline error, an unresolvable-branch logic error, or any thrown exception from the dispatch path (including an invalid mutation key) — the engine SHALL re-enable the field, clear the in-flight guard, restore the keyboard focus list, and surface an inline error (except where the existing spec mandates a re-render or navigation instead). The engine SHALL NOT depend on the mutation key being valid for the field to recover.
+
+#### Scenario: Thrown dispatch exception re-enables the field
+- **WHEN** the mutation dispatch throws an exception (for example, an invalid mutation key) during a submission
+- **THEN** the engine SHALL re-enable the input field
+- **THEN** the engine SHALL clear the in-flight guard so the user can submit again
+- **THEN** the engine SHALL surface an inline error
+- **THEN** the input field SHALL NOT remain permanently disabled
+
+#### Scenario: Field recovers regardless of failure path
+- **WHEN** a submission fails by any path that is not a successful navigation or a mandated re-render
+- **THEN** the input field SHALL end in an enabled, focusable state with an inline error shown

@@ -40,44 +40,49 @@ export function mountInputComponent({
         inputEl.disabled = true;
         focusList = systemButtonsRef.slice();
 
-        const result = await dispatchMutations(
-            [{ op: 'set', key: component.target, value: rawValue }],
-            terminalId, campaignId
-        );
+        try {
+            const result = await dispatchMutations(
+                [{ op: 'set', key: component.set, value: rawValue }],
+                terminalId, campaignId
+            );
 
-        if (result === null) {
-            const snapshot = getSnapshot();
-            let target = null;
-            for (const branch of component.branches) {
-                if (!branch.default && branch.condition && evaluate(branch.condition, snapshot)) {
-                    target = branch.target;
-                    break;
+            if (result === null) {
+                const snapshot = getSnapshot();
+                let target = null;
+                for (const branch of component.branches) {
+                    if (!branch.default && branch.when && evaluate(branch.when, snapshot)) {
+                        target = branch.target;
+                        break;
+                    }
                 }
-            }
-            if (target === null) {
-                const def = component.branches.find(b => b.default === true);
-                if (def) target = def.target;
-            }
-            if (target !== null) {
-                requestNavigate(target);
+                if (target === null) {
+                    const def = component.branches.find(b => b.default === true);
+                    if (def) target = def.target;
+                }
+                if (target !== null) {
+                    requestNavigate(target);
+                } else {
+                    requestInlineError('logic');
+                    reenableAfterError();
+                }
+            } else if (result === RERENDER_REQUIRED) {
+                requestRerender();
             } else {
-                requestInlineError('logic');
+                requestInlineError('state');
                 reenableAfterError();
             }
-        } else if (result === RERENDER_REQUIRED) {
-            requestRerender();
-        } else {
+        } catch {
             requestInlineError('state');
             reenableAfterError();
         }
     }
 
-    submitBtn.onclick = submit;
+    submitBtn.onclick = () => submit().catch(() => {});
 
     inputEl.addEventListener('keydown', e => {
         if (e.key === 'Enter') {
             e.stopPropagation();
-            submit();
+            submit().catch(() => {});
         }
     });
 

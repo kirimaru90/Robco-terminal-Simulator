@@ -9,11 +9,11 @@ export function resolveNode(node, snapshot) {
     const variants = node.variants;
     if (variants && variants.length > 0) {
         for (const variant of variants) {
-            if (!variant.default && variant.condition && evaluate(variant.condition, snapshot)) {
+            if (!variant.default && variant.when && evaluate(variant.when, snapshot)) {
                 return {
                     text: variant.text !== undefined ? variant.text : node.text,
                     choices: variant.choices !== undefined ? variant.choices : node.choices,
-                    components: node.components,
+                    components: variant.components !== undefined ? variant.components : node.components,
                 };
             }
         }
@@ -22,7 +22,7 @@ export function resolveNode(node, snapshot) {
             return {
                 text: defaultVariant.text !== undefined ? defaultVariant.text : node.text,
                 choices: defaultVariant.choices !== undefined ? defaultVariant.choices : node.choices,
-                components: node.components,
+                components: defaultVariant.components !== undefined ? defaultVariant.components : node.components,
             };
         }
     }

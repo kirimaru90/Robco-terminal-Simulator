@@ -74,6 +74,7 @@ export async function logout() {
     } catch (_) {}
     _setToken(null);
     _currentUser = null;
+    navigator.serviceWorker?.controller?.postMessage({ type: 'FLUSH_CONTENT_CACHES' });
 }
 
 export async function rehydrate() {
