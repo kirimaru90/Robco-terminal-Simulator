@@ -302,6 +302,112 @@ Reference context:
 
 ---
 
+## Post-rework — Logged-user landing + hidden-terminal autocomplete
+
+> Not part of the original REWORK.md phase roadmap — a feature change layered on top of the completed phases. Numbering is free; rename to `phase-N-…` if you fold it into the sequence. Depends on two backend contract changes documented in [API-HANDOFF-user-landing-hidden-autocomplete.md](API-HANDOFF-user-landing-hidden-autocomplete.md); coordinate deployment ordering with that handoff.
+
+```
+Change name: user-landing-and-hidden-autocomplete
+
+Goal: two logged-user quality-of-life features on the campaign/terminal navigation.
+  (1) When an authenticated user arrives at the app (page-load rehydrate) OR logs in
+      interactively, take them straight to the terminal list of the campaign they
+      last visited — skipping campaign selection.
+  (2) Turn the hidden-terminal free-text input on the terminal list into a custom,
+      CRT-styled autocomplete dropdown, populated from the campaign's
+      visitedHiddenTerminals list, while still allowing arbitrary free text.
+
+Foundations / decisions (locked — do not relitigate):
+- lastCampaignId is a SERVER field on GET /auth/me. The server AUTO-RECORDS it when the
+  user enters a campaign; the client is strictly read-only (reads it from getUser(),
+  which already holds the /auth/me response). No client write, no new write endpoint.
+- The landing redirect fires on BOTH entry points: boot-time rehydrate() and interactive
+  login (the shared makeOnLogin flow in main.js).
+- visitedHiddenTerminals is campaign-scoped and arrives in GET /campaigns/:id/terminals.
+  That endpoint's response changes from a bare array to an object wrapper
+  { terminals: [...], visitedHiddenTerminals: [...] }. The client MUST tolerate BOTH
+  shapes (bare array = legacy; wrapper = new) so rollout is not lock-step.
+- The autocomplete is a CUSTOM CRT-styled dropdown (not native <datalist>), integrated
+  with the existing makeNavHandler keyboard navigation. Free text is always permitted;
+  the submission path (GET /campaigns/:id/terminals/by-hidden-id/{value}) is unchanged.
+
+Scope:
+- src/main.js: boot flow + makeOnLogin redirect. Add a shared helper that, given an
+  authenticated user with a lastCampaignId, fetches /campaigns, finds the matching
+  campaign, and routes via the existing onCampaignSelected(campaign) into the terminal
+  list. If lastCampaignId is absent, the campaign is missing/unauthorized, or the user is
+  anonymous, fall back to showCampaignSelect() (today's behavior). Single-campaign
+  auto-enter (campaign-select.js) already covers itself and is unaffected.
+- src/screens/terminal-list.js: adapt the GET /campaigns/:id/terminals consumer to accept
+  both the wrapper and the legacy array (read terminals from .terminals ?? the array;
+  read visitedHiddenTerminals from .visitedHiddenTerminals ?? []). Replace the plain
+  hidden-input with a custom dropdown: on focus show all visited entries, filter as the
+  user types, pick (click or keyboard) fills the input, Escape closes. Empty list →
+  behaves exactly like today's plain input. Free text still submits via the unchanged
+  by-hidden-id lookup.
+- Styles: CRT-themed dropdown (transparent bg, green border, monospace, glow), consistent
+  with the existing input/login aesthetic.
+
+Design notes to capture in design.md:
+- Login-redirect threading: makeOnLogin is shared by campaign-select AND terminal-list.
+  Define behavior precisely — the redirect is meaningful when logging in from
+  campaign-select; specify what happens when a user logs in while already inside a
+  terminal list (recommended: no jump; they're already in a campaign).
+- Dropdown keynav coexistence: the input's existing keydown uses Enter = lookup. The
+  suggestion items are transient focusables. Specify ArrowDown-into-list, Enter-to-pick
+  vs Enter-to-submit disambiguation, and Escape-to-close so they coexist cleanly with
+  makeNavHandler.
+- Fallback resolution: resolving lastCampaignId requires the full campaign object
+  (id, name, isPublic) for showTerminalList; resolve it against the GET /campaigns list
+  on entry, and treat "not in list" identically to "no access" → campaign select.
+
+Out of scope:
+- Any client-side WRITE of lastCampaignId or visited-hidden tracking (server-owned).
+- Persisting hidden-terminal visits within the current session before the next
+  /auth/me or /campaigns/:id/terminals refresh (the in-memory copy may lag by one fetch;
+  acceptable).
+- Changing the by-hidden-id lookup, the campaign-select grouping, or the auth/login UI.
+
+Done when:
+- An authenticated user with a recorded last campaign lands directly on that campaign's
+  terminal list on page load and after interactive login.
+- A user whose last campaign is gone/unauthorized, an anonymous user, and a first-time
+  user all land on campaign selection (no regression).
+- The terminal list renders correctly whether GET /campaigns/:id/terminals returns the
+  legacy array or the new wrapper.
+- The hidden-terminal field shows a CRT-styled dropdown of visited entries, filters on
+  type, supports keyboard selection, accepts free text, and loads via the unchanged
+  by-hidden-id path. Empty visited list degrades to the current plain input.
+
+New capabilities (specs to create):
+- session-landing: the last-visited-campaign redirect — entry points, resolution against
+  /campaigns, and the fallback matrix (no id / missing / unauthorized / anonymous / single
+  campaign).
+- hidden-terminal-autocomplete: the campaign-scoped dropdown — data source and dual-shape
+  tolerance, filtering, keyboard interaction, free-text passthrough, empty-state behavior.
+
+Updated capabilities:
+- campaign-selection and/or hidden-terminal-access may need a note that an authenticated
+  user can bypass selection via session-landing and that the terminals response is now a
+  wrapper. Review and update text only where it currently asserts the old behavior.
+
+Reference context:
+- This file's decision block above (the locked decisions).
+- openspec/API-HANDOFF-user-landing-hidden-autocomplete.md (the backend contract changes
+  and deployment ordering this change depends on).
+- src/main.js (boot flow, makeOnLogin, onCampaignSelected, showTerminalList),
+  src/screens/terminal-list.js (terminals fetch + hidden input),
+  src/screens/campaign-select.js (single-campaign auto-enter, grouping),
+  src/api/session.js (getUser/rehydrate — where lastCampaignId is read).
+- reference/Swagger API.html for the updated /auth/me and /campaigns/:id/terminals shapes.
+
+Splitting note: these are two independent capabilities sharing main.js/terminal-list.js.
+They can be one change (recommended — small, overlapping files) or split into
+`session-landing` and `hidden-terminal-autocomplete`. The prompt above assumes one change.
+```
+
+---
+
 ## Reminders
 
 - Run only **one** propose at a time, and finish (or abandon) the resulting change before opening the next.

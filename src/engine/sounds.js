@@ -1,10 +1,22 @@
+let soundEnabled = true;
+let soundVolume  = 1.0;
+
+export function setSoundEnabled(bool) {
+    soundEnabled = !!bool;
+}
+
+export function setSoundVolume(v) {
+    soundVolume = Math.max(0, Math.min(1, parseFloat(v) || 0));
+}
+
 function createSound(path) {
     let audio;
     try { audio = new Audio(path); } catch (_) {}
     return function play() {
-        if (!audio) return;
+        if (!audio || !soundEnabled) return;
         try {
             audio.currentTime = 0;
+            audio.volume = soundVolume;
             audio.play().catch(() => {});
         } catch (_) {}
     };
@@ -14,8 +26,18 @@ function createLoopSound(path) {
     let audio;
     try { audio = new Audio(path); audio.loop = true; } catch (_) {}
     return {
-        start() { if (!audio) return; try { audio.currentTime = 0; audio.play().catch(() => {}); } catch (_) {} },
-        stop()  { if (!audio) return; try { audio.pause(); audio.currentTime = 0; } catch (_) {} }
+        start() {
+            if (!audio || !soundEnabled) return;
+            try {
+                audio.currentTime = 0;
+                audio.volume = soundVolume;
+                audio.play().catch(() => {});
+            } catch (_) {}
+        },
+        stop() {
+            if (!audio) return;
+            try { audio.pause(); audio.currentTime = 0; } catch (_) {}
+        },
     };
 }
 

@@ -151,10 +151,10 @@ Existing specs untouched by this rework: `fast-replay-typing`, `file-error-back-
 
 ## Cross-cutting cleanup (after phases land)
 
-- [ ] Delete `dati/` directory (legacy static holotapes).
-- [ ] Delete the old `index.html` inline engine code (already empty after Phase 0, but verify).
-- [ ] Update `guida terminale.md` to reflect API-backed flow if it references static-file behavior.
-- [ ] Archive any specs that no longer reflect implemented behavior.
+- [x] Delete `dati/` directory (legacy static holotapes).
+- [x] Delete the old `index.html` inline engine code (already empty after Phase 0, but verify).
+- [x] Update `guida terminale.md` to reflect API-backed flow if it references static-file behavior.
+- [x] Archive any specs that no longer reflect implemented behavior.
 
 ---
 

@@ -21,6 +21,10 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
     let currentNodeId = null;
     let pendingStateError = false;
 
+    function tagCrtLines(el) {
+        Array.from(el.children).forEach(child => child.classList.add('crt-line'));
+    }
+
     function addBtnSounds(btn) {
         btn.addEventListener('mouseenter', selectionSound);
         btn.addEventListener('click', () => { clickSound(); });
@@ -82,6 +86,7 @@ export function mountTerminal(contentEl, choicesEl, terminalEl, { onDisconnect, 
         const htmlContent = marked.parse(view.text || '');
         if (htmlContent.trim()) typingSound.start();
         typeWriterHTML(htmlContent, contentEl, () => {
+            tagCrtLines(contentEl);
             typingSound.stop();
             const inputComp = pickInputComponent(view);
             if (inputComp) {

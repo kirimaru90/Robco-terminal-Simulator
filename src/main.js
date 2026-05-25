@@ -3,7 +3,7 @@ import { dataTerminalSound } from './engine/sounds.js';
 import { makeNavHandler } from './engine/keynav.js';
 import { getLoggedInUser } from './engine/login-fictional.js';
 import { apiGet } from './api/client.js';
-import { rehydrate, logout as sessionLogout } from './api/session.js';
+import { rehydrate, logout as sessionLogout, getUser } from './api/session.js';
 import { mountCampaignSelect } from './screens/campaign-select.js';
 import { mountTerminalList } from './screens/terminal-list.js';
 import { mountTerminal } from './screens/terminal.js';
@@ -11,8 +11,29 @@ import { mountLoginFictional } from './screens/login-fictional.js';
 import { mountLoginReal } from './screens/login-real.js';
 import * as store from './state/store.js';
 import { API_BASE_URL } from './api/config.js';
+import { DEFAULT_CONFIG } from './config.js';
+import { mountCrtWave } from './engine/crt-wave.js';
+import { setCrtWaveHandle, applyConfig, resetToDefaults, getConfig } from './state/config.js';
+import { getUserConfig, getCampaignConfig } from './api/configuration.js';
+import { mountOptions } from './screens/options.js';
+import { openWaveTuner } from './screens/wave-tuner.js';
 
 document.addEventListener('DOMContentLoaded', () => {
+    // Task 3.4: No token and no campaign on cold boot → apply defaults immediately.
+    applyConfig(DEFAULT_CONFIG);
+
+    // Mount the CRT wave engine and register it with the config service.
+    const crtWave = mountCrtWave(document.body, {}, { startEnabled: DEFAULT_CONFIG.crtEffectsEnabled });
+    setCrtWaveHandle(crtWave);
+
+    let currentCampaign = null;
+
+    // Wire the Options screen ('o' key handler registered inside mountOptions).
+    mountOptions({
+        onOpenTuner: () => openWaveTuner(),
+        getCampaignId: () => currentCampaign && currentCampaign.id,
+    });
+
     const campaignSelectEl = document.getElementById('campaign-select-screen');
     const bootEl           = document.getElementById('boot-screen');
     const loginEl          = document.getElementById('login-screen');
@@ -27,8 +48,6 @@ document.addEventListener('DOMContentLoaded', () => {
         _currentKeyHandler = handler;
         if (handler) document.addEventListener('keydown', handler);
     }
-
-    let currentCampaign = null;
 
     const terminal = mountTerminal(contentEl, choicesEl, terminalEl, {
         onDisconnect: showCampaignSelect,
@@ -52,23 +71,32 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginReal = mountLoginReal(loginRealEl, { setKeyHandler });
 
     // Returns an onLogin() that resolves after the user logs in or cancels.
-    // main.js owns the show/hide toggling between the calling screen (campaign
-    // select or the terminal list mounted on bootEl) and login-real
-    // (Decision 5 / tasks 6.2, 10.3).
     function makeOnLogin(screenEl) {
         return () => new Promise(resolve => {
             screenEl.style.display = 'none';
             loginRealEl.style.display = 'flex';
             loginReal.showLogin(
-                () => { loginRealEl.style.display = 'none'; screenEl.style.display = 'flex'; resolve(); },
+                async () => {
+                    loginRealEl.style.display = 'none';
+                    screenEl.style.display = 'flex';
+                    // Task 3.1: On login success → load user config.
+                    try {
+                        const cfg = await getUserConfig();
+                        if (cfg) applyConfig(cfg);
+                    } catch (_) {}
+                    resolve();
+                },
                 () => { loginRealEl.style.display = 'none'; screenEl.style.display = 'flex'; resolve(); },
             );
         });
     }
 
+    // Task 3.3: On logout → reset to defaults, no API call.
     async function onLogout() {
         store.clear();
         await sessionLogout();
+        resetToDefaults();
+        applyConfig(getConfig());
     }
 
     function showCampaignSelect() {
@@ -104,8 +132,13 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
-    function onCampaignSelected(campaign) {
+    // Task 3.2: On campaign load → fetch campaign config and apply.
+    async function onCampaignSelected(campaign) {
         currentCampaign = campaign;
+        try {
+            const cfg = await getCampaignConfig(campaign.id);
+            if (cfg) applyConfig(cfg);
+        } catch (_) {}
         showTerminalList();
     }
 
@@ -141,7 +174,6 @@ document.addEventListener('DOMContentLoaded', () => {
             store.seed({ localState: rawData.localState, globalState: rawData.globalState });
             terminal.loadTapeData(nodes, terminalId, currentCampaign.id);
 
-            // Artificial 1.5s delay for immersion
             setTimeout(() => {
                 if (globalLogin && globalLogin.users && globalLogin.users.length > 0) {
                     const loggedUser = getLoggedInUser(globalLogin);
@@ -178,10 +210,19 @@ document.addEventListener('DOMContentLoaded', () => {
         }
     }
 
-    // Boot on load: await rehydrate so the first /campaigns fetch runs in the
-    // correct authenticated-or-anonymous mode (task 6.1).
+    // Boot: rehydrate session, then load user config if authenticated.
     (async () => {
-        try { await rehydrate(); } catch (_) {}
+        try {
+            const user = await rehydrate();
+            // Task 3.1: rehydrated with a valid token → load user config.
+            if (user) {
+                try {
+                    const cfg = await getUserConfig();
+                    if (cfg) applyConfig(cfg);
+                } catch (_) {}
+            }
+            // Task 3.4: no user → DEFAULT_CONFIG already applied above.
+        } catch (_) {}
         showCampaignSelect();
     })();
 
