@@ -14,9 +14,11 @@ export async function mountTerminalList(rootEl, opts) {
     abortCurrentTyping();
     initSound();
 
-    let terminals;
+    let terminalList, visitedHidden;
     try {
-        terminals = await apiGet('/campaigns/' + encodeURIComponent(campaignId) + '/terminals');
+        const res = await apiGet('/campaigns/' + encodeURIComponent(campaignId) + '/terminals');
+        terminalList = Array.isArray(res) ? res : [];
+        visitedHidden = terminalList.filter(t => t.hiddenId && !t.isPublic).map(t => t.hiddenId);
     } catch (error) {
         rootEl.innerHTML = `<h2 style="color:red">ERRORE DI RETE</h2><p>Impossibile comunicare con il server.<br>${error.message}</p>`;
         const backBtn = document.createElement('button');
@@ -31,7 +33,7 @@ export async function mountTerminalList(rootEl, opts) {
 
     rootEl.innerHTML = '<h2>ROBCO INDUSTRIES - UNIFIED OPERATING SYSTEM</h2><p>SELEZIONARE ARCHIVIO DA CARICARE:</p>';
 
-    terminals.filter(t => t.isPublic).forEach(terminal => {
+    terminalList.filter(t => t.isPublic).forEach(terminal => {
         const btn = document.createElement('button');
         btn.className = 'choice-btn';
         btn.textContent = `[ ACCEDI: ${terminal.title} ]`;
@@ -50,6 +52,109 @@ export async function mountTerminalList(rootEl, opts) {
     hiddenInputEl.placeholder = 'INSERISCI NOME ARCHIVIO';
     hiddenInputEl.autocomplete = 'off';
     rootEl.appendChild(hiddenInputEl);
+
+    // Dropdown only exists when the server provided visited hidden ids.
+    let dropdownEl = null;
+    let activeIndex = -1;
+
+    if (visitedHidden.length > 0) {
+        dropdownEl = document.createElement('div');
+        dropdownEl.className = 'hidden-autocomplete-dropdown';
+        dropdownEl.style.display = 'none';
+        rootEl.appendChild(dropdownEl);
+
+        function getFilteredEntries() {
+            const q = hiddenInputEl.value.toLowerCase();
+            return q ? visitedHidden.filter(e => e.toLowerCase().includes(q)) : visitedHidden.slice();
+        }
+
+        function renderDropdown(entries) {
+            dropdownEl.innerHTML = '';
+            entries.forEach((entry, i) => {
+                const item = document.createElement('div');
+                item.className = 'hidden-autocomplete-item' + (i === activeIndex ? ' active' : '');
+                item.textContent = entry;
+                item.addEventListener('mouseenter', () => { activeIndex = i; updateHighlight(); });
+                // mousedown + preventDefault keeps focus on the input (no blur fires).
+                item.addEventListener('mousedown', e => { e.preventDefault(); pickEntry(entry); });
+                dropdownEl.appendChild(item);
+            });
+        }
+
+        function updateHighlight() {
+            dropdownEl.querySelectorAll('.hidden-autocomplete-item').forEach((item, i) => {
+                item.classList.toggle('active', i === activeIndex);
+            });
+        }
+
+        function openDropdown() {
+            const entries = getFilteredEntries();
+            if (!entries.length) { closeDropdown(); return; }
+            activeIndex = -1;
+            renderDropdown(entries);
+            dropdownEl.style.display = 'block';
+        }
+
+        function closeDropdown() {
+            dropdownEl.style.display = 'none';
+            activeIndex = -1;
+        }
+
+        function pickEntry(entry) {
+            hiddenInputEl.value = entry;
+            closeDropdown();
+            hiddenInputEl.focus();
+        }
+
+        function isDropdownOpen() { return dropdownEl.style.display !== 'none'; }
+
+        hiddenInputEl.addEventListener('focus', () => openDropdown());
+        hiddenInputEl.addEventListener('blur', () => setTimeout(closeDropdown, 150));
+        hiddenInputEl.addEventListener('input', () => {
+            const entries = getFilteredEntries();
+            if (!entries.length) { closeDropdown(); return; }
+            activeIndex = -1;
+            renderDropdown(entries);
+            dropdownEl.style.display = 'block';
+        });
+
+        hiddenInputEl.addEventListener('keydown', e => {
+            if (isDropdownOpen()) {
+                if (e.key === 'ArrowDown') {
+                    e.stopPropagation(); e.preventDefault();
+                    const entries = getFilteredEntries();
+                    activeIndex = (activeIndex + 1) % entries.length;
+                    updateHighlight();
+                    return;
+                }
+                if (e.key === 'ArrowUp') {
+                    e.stopPropagation(); e.preventDefault();
+                    activeIndex = activeIndex <= 0 ? -1 : activeIndex - 1;
+                    updateHighlight();
+                    return;
+                }
+                if (e.key === 'Enter') {
+                    e.stopPropagation(); e.preventDefault();
+                    if (activeIndex >= 0) {
+                        const entries = getFilteredEntries();
+                        if (entries[activeIndex]) pickEntry(entries[activeIndex]);
+                    } else {
+                        closeDropdown();
+                        lookupHidden();
+                    }
+                    return;
+                }
+                if (e.key === 'Escape') {
+                    e.stopPropagation(); e.preventDefault();
+                    closeDropdown();
+                    return;
+                }
+            } else {
+                if (e.key === 'Enter') { lookupHidden(); return; }
+                // Arrow keys fall through to makeNavHandler when dropdown is closed.
+            }
+        });
+    }
 
     const hiddenSubmitEl = document.createElement('button');
     hiddenSubmitEl.className = 'choice-btn';
@@ -96,9 +201,12 @@ export async function mountTerminalList(rootEl, opts) {
     }
 
     hiddenSubmitEl.onclick = lookupHidden;
-    hiddenInputEl.addEventListener('keydown', e => {
-        if (e.key === 'Enter') lookupHidden();
-    });
+    // Plain Enter handler when no autocomplete dropdown is present.
+    if (!dropdownEl) {
+        hiddenInputEl.addEventListener('keydown', e => {
+            if (e.key === 'Enter') lookupHidden();
+        });
+    }
 
     // Session identity and the auth action live in a footer at the bottom of the
     // screen, after the navigation (Indietro), so logout is separated and

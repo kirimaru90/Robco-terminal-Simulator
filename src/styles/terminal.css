@@ -161,6 +161,31 @@
             font-size: 1rem; padding: 0.4rem;
             text-shadow: 0 0 5px var(--terminal-green); margin-top: 1rem; margin-bottom: 0.15rem;
         }
+        /* CRT autocomplete dropdown for the hidden-terminal input */
+        .hidden-autocomplete-dropdown {
+            background: transparent;
+            border: 1px solid var(--terminal-green);
+            border-top: none;
+            font-family: inherit;
+            font-size: 1rem;
+            color: var(--terminal-green);
+            text-shadow: 0 0 5px var(--terminal-green);
+            max-height: 10rem;
+            overflow-y: auto;
+            margin-bottom: 0.15rem;
+        }
+        .hidden-autocomplete-item {
+            padding: 0.25rem 0.4rem;
+            cursor: pointer;
+            text-align: left;
+        }
+        .hidden-autocomplete-item.active,
+        .hidden-autocomplete-item:hover {
+            background-color: var(--terminal-green);
+            color: var(--terminal-bg);
+            text-shadow: none;
+        }
+
         #login-screen select option { background: var(--terminal-bg); }
         #login-error,
         #login-real-error { color: red; display: none; margin: 0; }

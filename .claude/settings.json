@@ -25,7 +25,16 @@
       "Bash(npx openspec *)",
       "Bash(ls src *)",
       "Bash(node -e \"let s='';process.stdin.on\\('data',d=>s+=d\\).on\\('end',\\(\\)=>{const j=JSON.parse\\(s\\);for\\(const d of j.deltas\\){if\\(d.spec==='session-landing'\\){console.log\\('OP',d.operation\\);for\\(const r of d.requirements\\){console.log\\('--- TEXT:',JSON.stringify\\(r.text\\).slice\\(0,200\\)\\);}}}}\\)\")",
-      "Bash(node -e \"let s='';process.stdin.on\\('data',d=>s+=d\\).on\\('end',\\(\\)=>{const i=s.indexOf\\('{'\\);const j=JSON.parse\\(s.slice\\(i\\)\\);console.log\\('INSTRUCTION:\\\\n'+j.instruction\\);console.log\\('\\\\nTEMPLATE:\\\\n'+j.template\\);console.log\\('\\\\nRULES:\\\\n'+JSON.stringify\\(j.rules,null,2\\)\\);}\\)\")"
+      "Bash(node -e \"let s='';process.stdin.on\\('data',d=>s+=d\\).on\\('end',\\(\\)=>{const i=s.indexOf\\('{'\\);const j=JSON.parse\\(s.slice\\(i\\)\\);console.log\\('INSTRUCTION:\\\\n'+j.instruction\\);console.log\\('\\\\nTEMPLATE:\\\\n'+j.template\\);console.log\\('\\\\nRULES:\\\\n'+JSON.stringify\\(j.rules,null,2\\)\\);}\\)\")",
+      "Bash(cat package.json)",
+      "Bash(cat .gitignore)",
+      "Bash(ls .opencode)",
+      "Bash(ls .claude)",
+      "Bash(grep -iE \"settings.local|\\\\.env|node_modules|/dist/|/build/|\\\\.log$|\\\\.DS_Store|Thumbs\")",
+      "Bash(git rm *)",
+      "Bash(git add *)",
+      "Bash(git commit -m '@ *)",
+      "Bash(git commit *)"
     ]
   }
 }

@@ -50,7 +50,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     const terminal = mountTerminal(contentEl, choicesEl, terminalEl, {
-        onDisconnect: showCampaignSelect,
+        onDisconnect: showTerminalList,
         onRequestLogin(loginBlock, terminalId, onSuccess, onBack) {
             loginEl.style.display = 'flex';
             terminalEl.style.display = 'none';
@@ -71,24 +71,44 @@ document.addEventListener('DOMContentLoaded', () => {
     const loginReal = mountLoginReal(loginRealEl, { setKeyHandler });
 
     // Returns an onLogin() that resolves after the user logs in or cancels.
-    function makeOnLogin(screenEl) {
+    // landAfterLogin: if true and login succeeds, attempt last-campaign landing before resolving.
+    function makeOnLogin(screenEl, { landAfterLogin = false } = {}) {
         return () => new Promise(resolve => {
             screenEl.style.display = 'none';
             loginRealEl.style.display = 'flex';
             loginReal.showLogin(
                 async () => {
                     loginRealEl.style.display = 'none';
-                    screenEl.style.display = 'flex';
                     // Task 3.1: On login success → load user config.
                     try {
                         const cfg = await getUserConfig();
                         if (cfg) applyConfig(cfg);
                     } catch (_) {}
+                    if (landAfterLogin && await tryLandOnLastCampaign(getUser())) {
+                        resolve();
+                        return;
+                    }
+                    screenEl.style.display = 'flex';
                     resolve();
                 },
                 () => { loginRealEl.style.display = 'none'; screenEl.style.display = 'flex'; resolve(); },
             );
         });
+    }
+
+    // Attempts to land on the user's last campaign. Returns the campaign object if
+    // landing succeeded, falsy otherwise. Falls back silently on any error.
+    async function tryLandOnLastCampaign(user) {
+        if (!user || !user.lastCampaignId) return null;
+        try {
+            const campaigns = await apiGet('/campaigns');
+            const campaign = campaigns.find(c => c.id === user.lastCampaignId);
+            if (!campaign) return null;
+            await onCampaignSelected(campaign);
+            return campaign;
+        } catch (_) {
+            return null;
+        }
     }
 
     // Task 3.3: On logout → reset to defaults, no API call.
@@ -109,7 +129,7 @@ document.addEventListener('DOMContentLoaded', () => {
         campaignSelectEl.style.display = 'flex';
         mountCampaignSelect(campaignSelectEl, {
             onCampaignSelected, setKeyHandler,
-            onLogin: makeOnLogin(campaignSelectEl), onLogout,
+            onLogin: makeOnLogin(campaignSelectEl, { landAfterLogin: true }), onLogout,
         });
     }
 
@@ -220,8 +240,9 @@ document.addEventListener('DOMContentLoaded', () => {
                     const cfg = await getUserConfig();
                     if (cfg) applyConfig(cfg);
                 } catch (_) {}
+                // Task 3.4: no user → DEFAULT_CONFIG already applied above.
+                if (await tryLandOnLastCampaign(user)) return;
             }
-            // Task 3.4: no user → DEFAULT_CONFIG already applied above.
         } catch (_) {}
         showCampaignSelect();
     })();

@@ -1,25 +1,25 @@
 ## ADDED Requirements
 
-### Requirement: Dual-shape tolerance for the terminals response
-The terminal-list screen SHALL accept `GET /campaigns/:id/terminals` returning EITHER the legacy bare array of terminals OR the new object wrapper `{ terminals, visitedHiddenTerminals }`. It SHALL read the terminal list from `response.terminals` when present, otherwise from the response itself when it is an array, and SHALL read the visited hidden ids from `response.visitedHiddenTerminals` when present, otherwise default to an empty array. This tolerance allows the client and server to deploy independently.
+### Requirement: Visited-hidden source derived from non-public `terminal.hiddenId`
+The terminal-list screen SHALL derive its visited-hidden list locally from `GET /campaigns/:id/terminals`, which returns a bare array of terminal objects. It SHALL collect the `hiddenId` value from every **non-public** entry in the array that carries one (i.e. `!t.isPublic && t.hiddenId`), in array order, and use the resulting list as the autocomplete data source. Entries with `isPublic: true` SHALL be excluded from the autocomplete data source even when they carry a `hiddenId`, because public terminals are already discoverable via the visible button list. The screen SHALL NOT consume `unlockedHiddenIds` from `/auth/me` for this purpose.
 
-#### Scenario: Wrapper response
-- **WHEN** `GET /campaigns/:id/terminals` returns `{ terminals: [...], visitedHiddenTerminals: [...] }`
-- **THEN** the screen SHALL render the terminals from `terminals` and use `visitedHiddenTerminals` as the autocomplete data source
+#### Scenario: Non-public entries with `hiddenId` populate the visited list
+- **WHEN** `GET /campaigns/:id/terminals` returns terminal entries with `isPublic: false` that include an optional `hiddenId` field
+- **THEN** the screen SHALL collect those `hiddenId` values, in response order, as the autocomplete data source
 
-#### Scenario: Legacy bare-array response
-- **WHEN** `GET /campaigns/:id/terminals` returns a bare array of terminal objects
-- **THEN** the screen SHALL render those terminals and treat the visited-hidden list as empty (no dropdown)
+#### Scenario: Public entries carrying `hiddenId` are excluded
+- **WHEN** a terminal entry in the response has `isPublic: true` and also carries a `hiddenId`
+- **THEN** that entry's `hiddenId` SHALL NOT appear in the autocomplete data source (the visible button list already exposes the terminal)
 
-#### Scenario: Missing visited field defaults to empty
-- **WHEN** the wrapper response omits `visitedHiddenTerminals` (or it is null)
-- **THEN** the screen SHALL treat the visited-hidden list as empty
+#### Scenario: No non-public entries carry `hiddenId`
+- **WHEN** no non-public entry in the response carries `hiddenId` (anonymous user, no prior visits to secret archives, or server has not populated the field)
+- **THEN** the screen SHALL treat the visited-hidden list as empty and render no dropdown
 
 ### Requirement: CRT-styled hidden-terminal autocomplete dropdown
-When `visitedHiddenTerminals` is non-empty, the terminal-list screen SHALL render the hidden-terminal input with a custom CRT-styled autocomplete dropdown (not a native `<datalist>`) populated from that list. The dropdown SHALL be visually consistent with the existing CRT input aesthetic (transparent background, green border, monospace font, phosphor glow). Suggestions are convenience only; the input SHALL always accept arbitrary free text.
+When the derived visited-hidden list is non-empty, the terminal-list screen SHALL render the hidden-terminal input with a custom CRT-styled autocomplete dropdown (not a native `<datalist>`) populated from that list. The dropdown SHALL be visually consistent with the existing CRT input aesthetic (transparent background, green border, monospace font, phosphor glow). Suggestions are convenience only; the input SHALL always accept arbitrary free text.
 
 #### Scenario: Focus shows all visited entries
-- **WHEN** the user focuses the hidden-terminal input and `visitedHiddenTerminals` is non-empty
+- **WHEN** the user focuses the hidden-terminal input and the derived visited-hidden list is non-empty
 - **THEN** the dropdown SHALL display all visited hidden ids
 
 #### Scenario: Typing filters the suggestions
@@ -36,7 +36,7 @@ When `visitedHiddenTerminals` is non-empty, the terminal-list screen SHALL rende
 - **THEN** the dropdown SHALL close without changing the input value and the input SHALL keep focus
 
 #### Scenario: Empty visited list degrades to the plain input
-- **WHEN** `visitedHiddenTerminals` is empty (or the legacy array shape was returned)
+- **WHEN** the derived visited-hidden list is empty (no terminal entry carries `hiddenId`)
 - **THEN** the screen SHALL render the plain hidden input exactly as today, with no dropdown
 
 ### Requirement: Autocomplete keyboard interaction coexists with global navigation

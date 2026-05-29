@@ -15,11 +15,12 @@ fetches `GET /campaigns/:id/terminals` as a bare array and renders a plain
 `by-hidden-id/{value}`. Keyboard nav across all focusables is one
 `makeNavHandler(focusables)` handler (Arrow up/down cycles, Enter activates buttons).
 
-This change depends on two server contract changes (see
-`openspec/API-HANDOFF-user-landing-hidden-autocomplete.md`): nullable
-`lastCampaignId` on `GET /auth/me`, and a `{ terminals, visitedHiddenTerminals }`
-wrapper replacing the bare-array terminals response. The client is strictly a
-*reader* of both new fields; all recording is server-side and automatic.
+This change depends on two additive server contract changes: nullable
+`lastCampaignId` on `GET /auth/me`, and an optional `hiddenId` field on terminal
+entries of the bare-array `GET /campaigns/:id/terminals` response (present on
+entries the authenticated user has previously accessed via the by-hidden-id
+lookup). The client is strictly a *reader* of both fields; all recording is
+server-side and automatic.
 
 Constraints: vanilla JS, no build step, no framework; Italian UI strings; preserve
 the established CRT phosphor aesthetic and the existing `makeNavHandler` model.
@@ -31,11 +32,11 @@ the established CRT phosphor aesthetic and the existing `makeNavHandler` model.
   campaign's terminal list, from BOTH boot rehydrate and interactive login.
 - Keep every other case (no id / missing / unauthorized / anonymous / first-time)
   on today's `showCampaignSelect()` path — zero regression.
-- Tolerate BOTH the legacy bare-array and the new wrapper from
-  `GET /campaigns/:id/terminals` so client and server can deploy independently.
-- Replace the plain hidden input with a CRT-styled autocomplete over
-  `visitedHiddenTerminals` that still accepts arbitrary free text, coexists with
-  `makeNavHandler`, and degrades to the current plain input when the list is empty.
+- Derive the visited-hidden list locally from optional `hiddenId` fields on entries
+  of `GET /campaigns/:id/terminals` (top-level shape unchanged).
+- Replace the plain hidden input with a CRT-styled autocomplete over that derived
+  list that still accepts arbitrary free text, coexists with `makeNavHandler`, and
+  degrades to the current plain input when the list is empty.
 
 **Non-Goals:**
 - No client-side write of `lastCampaignId` or visited-hidden state (server-owned).
@@ -112,15 +113,30 @@ re-mount must not visibly flash or steal the key handler. Resolving the landing
 `showTerminalList()` (which hides `campaignSelectEl`), keeps this clean — verify no
 double key-handler registration results.
 
-### Decision 4 — Terminals response: tolerant unwrap at the single fetch site
+### Decision 4 — Visited list derived from terminals' `hiddenId` field, filtered to non-public
 
-In `terminal-list.js`, after `apiGet('/campaigns/:id/terminals')`, normalize:
-`const list = res.terminals ?? res;` and
-`const visited = res.visitedHiddenTerminals ?? [];`. `res.terminals ?? res` yields
-the wrapper's array when present and the bare array otherwise (a bare array has no
-`.terminals`, so `?? res` falls through). Guard for non-array defensively
-(`Array.isArray`) before `.filter`. This is the only consumer of that endpoint, so
-the tolerance lives in exactly one place.
+In `terminal-list.js`, after `apiGet('/campaigns/:id/terminals')`, treat the
+response as the terminal array (defensively `const terminalList = Array.isArray(res)
+? res : [];`) and derive `visitedHidden` in one pass:
+`const visitedHidden = terminalList.filter(t => t.hiddenId && !t.isPublic).map(t => t.hiddenId);`.
+The existing `.filter(t => t.isPublic)` render loop is unchanged.
+
+*Why filter to non-public:* the server may attach `hiddenId` to public terminals
+too (it tracks every previously-accessed by-hidden-id entry, irrespective of the
+target's `isPublic` flag). For the autocomplete, however, the affordance is a
+*recall list for secret archives* — public terminals are already discoverable via
+the visible button list, so surfacing their hidden ids in the dropdown would be
+noise rather than recall. Filtering on the client keeps the policy local to the
+UI capability (`hidden-terminal-autocomplete`) and leaves the server contract
+unchanged.
+
+*Why this source over `/auth/me.unlockedHiddenIds[campaignId]`:* the data is identical
+for the current campaign, but the terminals response is fetched at the exact moment
+the dropdown is rendered, so its freshness story is at least as good as `/auth/me`
+and the dependency stays local to `terminal-list.js` — no new coupling to
+`getUser()`. The `unlockedHiddenIds` field on `/auth/me` is additive on the server
+and may be useful for future cross-campaign features, but it is intentionally NOT
+consumed here.
 
 ### Decision 5 — Custom CRT dropdown, not native `<datalist>`
 
@@ -163,6 +179,21 @@ Suggestion items are rendered as non-focusable elements driven by an "active ind
 the input handler maintains (rather than real `tab`/`focus` stops), so they never
 enter the `makeNavHandler` focusables array and never disturb the page-level cycle.
 
+### Decision 7 — Disconnect from a terminal returns to the terminal list, not campaign select
+
+The existing `terminal-exit` capability specifies that disconnecting from a
+terminal "returns to the boot screen" — and in this codebase `bootEl` *is* the
+host for the terminal-list screen (see `showTerminalList()` in `src/main.js`).
+The wiring in `src/main.js` (`mountTerminal({ onDisconnect: showCampaignSelect, ... })`)
+drifted from that contract and jumps two screens back to campaign-select.
+
+Fix: wire `onDisconnect: showTerminalList`. `currentCampaign` is guaranteed
+non-null at this point because reaching the terminal screen requires going
+through `onCampaignSelected()`, which sets it before `showTerminalList()` is
+called. The chooser remains one step further out via the existing `[ Indietro ]`
+on the terminal list, so deliberate exit-to-chooser is still reachable. No new
+spec text is needed — this aligns code with the existing `terminal-exit` spec.
+
 ## Risks / Trade-offs
 
 - **Double-fetch of `GET /campaigns` on a landing boot** (once in the landing helper,
@@ -186,13 +217,13 @@ enter the `makeNavHandler` focusables array and never disturb the page-level cyc
 
 ## Migration Plan
 
-Client-side only; no data migration. Deployment ordering is the cross-system
-concern: **ship this tolerant client first, then switch** `GET /campaigns/:id/terminals`
-to the wrapper shape (the client reads both, so it is safe before and after the
-server switch). `lastCampaignId` is purely additive and can ship any time; before the
-server populates it, landing simply never fires and all users see campaign select —
-i.e. today's behavior. Rollback is a client revert; no server coordination needed to
-roll the client back because the server fields are additive/ignored.
+Client-side only; no data migration. Both server contract changes are additive
+(nullable `lastCampaignId` on `/auth/me`; optional `hiddenId` on terminal entries),
+so client and server can ship in any order. Before the server populates either
+field, landing simply never fires and the visited-hidden dropdown is never rendered
+(empty derived list → plain input) — i.e. today's behavior. Rollback is a client
+revert; no server coordination needed because the server fields are additive and
+ignored by older clients.
 
 ## Open Questions
 

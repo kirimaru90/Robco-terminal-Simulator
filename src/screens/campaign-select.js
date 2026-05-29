@@ -12,6 +12,8 @@ function _isPublic(campaign) {
 }
 
 export async function mountCampaignSelect(rootEl, opts) {
+    // If the element is hidden, a landing redirect already took over — bail.
+    if (rootEl.style.display === 'none') return;
     const { onCampaignSelected, setKeyHandler } = opts;
     rootEl.innerHTML = '<h2>ROBCO INDUSTRIES - UNIFIED OPERATING SYSTEM</h2><p>CONNESSIONE IN CORSO...</p><span class="cursor">_</span>';
     initSound();
