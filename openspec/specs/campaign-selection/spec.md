@@ -1,10 +1,14 @@
 ### Requirement: Campaign-selection is the application entry screen
-On load, the Terminal SHALL show the campaign-selection screen as its first screen. No other screen (boot, terminal-list, login, terminal) SHALL render before the campaign-selection screen has determined how to proceed.
+On load, the Terminal SHALL show the campaign-selection screen as its first screen, EXCEPT when the session-landing capability redirects an authenticated user with a resolvable `lastCampaignId` directly into a campaign's terminal-list screen. When session-landing does not fire (anonymous session, absent/unresolvable `lastCampaignId`, or a failed landing fetch), no other screen (boot, terminal-list, login, terminal) SHALL render before the campaign-selection screen has determined how to proceed.
 
 #### Scenario: Fresh load shows campaign selection
-- **WHEN** the user loads `index.html` and the DOM is ready
+- **WHEN** the user loads `index.html`, the DOM is ready, and session-landing does not fire
 - **THEN** the campaign-selection screen SHALL mount and call `GET /campaigns`
 - **THEN** the terminal-list, login, and terminal screens SHALL remain hidden until the campaign-selection screen advances the flow
+
+#### Scenario: Authenticated landing bypasses the entry screen
+- **WHEN** an authenticated user with a resolvable `lastCampaignId` loads the app or logs in from campaign selection
+- **THEN** the client MAY mount that campaign's terminal-list screen directly, without first presenting the campaign-selection chooser (see the session-landing capability)
 
 ### Requirement: Fetch active public campaigns from GET /campaigns
 The campaign-selection screen SHALL fetch the list of accessible campaigns via `GET /campaigns` through the API client wrapper. In this phase the request is issued in anonymous mode (no Authorization header), so the server SHALL return only active public campaigns; the client SHALL render whatever the server returns without additional filtering.
